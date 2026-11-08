@@ -1,6 +1,6 @@
-import { AuthStatus, AuthState, CampusSession } from '../domain/AuthTypes';
+import { AuthStatus, AuthState } from '../domain/AuthTypes';
 import { LearningSnapshot } from '../domain/LearningTypes';
-import { CampusSchedule, SemesterCalendar, PersonalEvent } from '../domain/ScheduleTypes';
+import { CampusSchedule, SemesterCalendar } from '../domain/ScheduleTypes';
 import { ManualDeadline } from '../domain/DeadlineTypes';
 import { Conversation, AIProviderConfig, ChatMessage } from '../domain/AIAgentTypes';
 import { PreferencesStorage } from '../storage/PreferencesStorage';
@@ -22,7 +22,6 @@ export class AppSettings {
 export class StateManager {
   static authState: AuthState = new AuthState();
   static learningData: LearningSnapshot = new LearningSnapshot();
-  static personalEvents: PersonalEvent[] = [];
   static campusSchedules: CampusSchedule[] = [];
   static semesterCalendar: SemesterCalendar = new SemesterCalendar();
   static manualDeadlines: ManualDeadline[] = [];

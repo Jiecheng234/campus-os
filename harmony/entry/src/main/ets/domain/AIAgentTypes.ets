@@ -40,23 +40,6 @@ export class Conversation {
   providerConfig: AIProviderConfig = new AIProviderConfig();
 }
 
-/**
- * Agent 个人备忘日程（日期化模型，区别于教务周课表）。
- * 对齐 RN personalEvents 语义：用户自建、可增删、按日期存放。
- */
-export class AgentPersonalEvent {
-  id: string = '';
-  /** YYYY-MM-DD */
-  date: string = '';
-  title: string = '';
-  /** HH:mm */
-  startTime: string = '';
-  /** HH:mm */
-  endTime: string = '';
-  location: string = '';
-  note: string = '';
-}
-
 export class AgentContext {
   studentId: string = '';
   semesterName: string = '';

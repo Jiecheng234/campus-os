@@ -340,6 +340,40 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
   'schedule.detail.periodRange': { zh: '第 {start}–{end} 节', en: 'Periods {start}–{end}' },
   'schedule.detail.noLocation': { zh: '未填写', en: 'Not set' },
 
+  // ── 个人日程（schedule.personal.*，schedule-personal-events 特性；
+  //    deleteMessage 用 tp 的 {title} 占位符；badge 为周视图/列表的「备忘」徽标）──
+  'schedule.personal.add': { zh: '新增日程', en: 'Add event' },
+  'schedule.personal.edit': { zh: '编辑', en: 'Edit' },
+  'schedule.personal.delete': { zh: '删除', en: 'Delete' },
+  'schedule.personal.save': { zh: '保存', en: 'Save' },
+  'schedule.personal.createTitle': { zh: '新增日程', en: 'New event' },
+  'schedule.personal.editTitle': { zh: '编辑日程', en: 'Edit event' },
+  'schedule.personal.detailTitle': { zh: '日程详情', en: 'Event details' },
+  'schedule.personal.deleteTitle': { zh: '删除这条日程？', en: 'Delete this event?' },
+  'schedule.personal.deleteMessage': {
+    zh: '将删除「{title}」，该操作不可撤销。',
+    en: '"{title}" will be deleted. This cannot be undone.'
+  },
+  'schedule.personal.titleLabel': { zh: '标题', en: 'Title' },
+  'schedule.personal.date': { zh: '日期', en: 'Date' },
+  'schedule.personal.start': { zh: '开始时间', en: 'Start' },
+  'schedule.personal.end': { zh: '结束时间', en: 'End' },
+  'schedule.personal.location': { zh: '地点', en: 'Location' },
+  'schedule.personal.note': { zh: '备注', en: 'Note' },
+  'schedule.personal.badge': { zh: '备忘', en: 'Memo' },
+  'schedule.personal.titleRequired': { zh: '请填写标题', en: 'Title is required' },
+  'schedule.personal.timeInvalid': {
+    zh: '时间不合法：结束需晚于开始',
+    en: 'Invalid time: end must be after start'
+  },
+  'schedule.personal.saveFailed': { zh: '保存失败，请重试', en: 'Save failed. Please retry' },
+  'schedule.personal.deleteFailed': { zh: '删除失败，请重试', en: 'Delete failed. Please retry' },
+  'schedule.personal.emptyDay': { zh: '当天暂无安排', en: 'Nothing scheduled this day' },
+  'schedule.personal.todayTitle': { zh: '今日', en: 'Today' },
+  'schedule.personal.dayTitle': { zh: '{date} · 周{day}', en: '{date} · {day}' },
+  'schedule.personal.kindCourse': { zh: '课程', en: 'Course' },
+  'schedule.personal.notFound': { zh: '未找到该日程', en: 'Event not found' },
+
   'settings.eyebrow': { zh: 'SETTINGS', en: 'SETTINGS' },
   'settings.title': { zh: '设置', en: 'Settings' },
   'settings.statusDemo': { zh: '演示模式', en: 'Demo mode' },

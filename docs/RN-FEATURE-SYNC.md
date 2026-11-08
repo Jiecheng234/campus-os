@@ -2,7 +2,7 @@
 
 - **RN 基线**：v2.1.1（`src/` + `android/`），上游 `a2dbb9f`（2026-07-11）后冻结。
 - **Harmony 代码基线**：`11af855` + 当前工作区未提交 T02/T03/T04/T05；22 个 feature，任务 **465 / 465**（T05 二次评审 + 下载扩展名/另存为/删除修复 + 真机走查通过；T03 选课/退课真实增删待开放时段）。
-- **最后更新**：2026-11-05（learning-detail：修复下载文件扩展名（`.bin`→服务端真实类型）、PreviewKit 正常渲染、新增「另存为」系统保存与「删除已下载」；真机 PPTX 13.9MB 走查通过）
+- **最后更新**：2026-11-06（schedule-personal-events：个人日程持久化 + 日程页增删改查 + 首页合并展示；「个人日程」由 ⛔ 更新为 ✅）
 
 > 本文件记录**功能层**同步进度；SDD 任务层进度见 `harmony/specs/INDEX.md`，
 > 上游仓库同步见 `docs/UPSTREAM-SYNC.md`，实现细节与已知限制见 `harmony/DEVELOPMENT.md`。
@@ -74,7 +74,7 @@
 | 手动 DDL | 持久化增删 | `ManualDeadlineStore` 持久化增删；学习页/首页/AI 同源；重启保留与跨页即时一致走查 PASS | ✅ |
 | 课表周视图 | 周网格、学期、周切换 | 同能力，真实教务数据 | ✅ |
 | 课表交互增强 | 块状课表、课程详情、时间线、配色 | `schedule-visual` + `schedule-interaction` | ✅ |
-| 个人日程 | 新增/删除、日程页展示 | `ScheduleManager` 仅内存且无 UI；AI 写工具直写 Preferences | ⛔ |
+| 个人日程 | 新增/删除、日程页展示 | `PersonalEventStore` 持久化（`@campusos/personal_events`）；日程页增删改查（表单 + 详情 + 删除二次确认）+ 选中日合并列表 + 首页「今日课程」合并展示；AI 写工具经 `ScheduleManager` 门面；重启保留 | ✅ |
 | App 内 WebView | PDF/Office/图片/文本预览 | `WebViewerPage` 已接资料预览（Cookie + 桌面 UA + 进度/失败）；真实会话 PDF 预览 PASS（非登录页） | ✅ |
 
 ### 3.3 校园子系统
@@ -284,3 +284,4 @@
 | 2026-10-27 | learning-detail（T05）：课程详情聚合作业/通知/资料并按课程补拉、通知正文（内联优先 + 空正文补拉）、资料带会话 WebView 预览 + 私有目录下载/再次打开、`ManualDeadlineStore` 手动 DDL 持久化与学习页/首页/AI 同源；3.2 节「课程详情聚合/通知/资料/App 内 WebView」更新为 🟡（实现完成，真实登录链路待验证），「手动 DDL」更新为 ✅；验证：`devecocli build` 0 error + Mate 80 Pro Max 模拟器演示模式 US1–US5 UI PASS（含 DDL 重启保留），真实网络链路因无凭证未验证 |
 | 2026-10-28 | learning-detail 二次评审修复（T036–T052）：WebViewer Cookie 改为 `onControllerAttached` 后注入并 `loadUrl`、主框架 HTTP 错误进失败态；学习列表严格拉取区分失败/空数据，标签增加独立失败提示与重试；课程详情 `@Prop` + 父数据晚到清失败标记；下载增加状态码校验、in-flight 去重、唯一临时文件与备份替换、Want 读权限；DDL store 串行写队列 + 日期/时间校验 + 跨页实时一致（AppStorage tick + 建议内容指纹 key）；3.2 节「课程详情聚合」「App 内 WebView」更新为 ✅，「资料」「通知」保持 🟡（系统打开未验证/纯文本）；验证：`arkts_check` 0 error、`devecocli build` 成功、真实会话走查课程 6 作业/2 通知/15 资料、通知正文、PDF 预览（非登录页）、下载 1,059,123B、DDL 新增/删除/重启/首页即时一致 |
 | 2026-11-05 | learning-detail 下载文件修复（T053–T056）：`CampusFile` 增 `fileType`（wjlx）；下载响应携带 headers，扩展名按 fileType→Content-Disposition→标题→Content-Type→URL 解析；旧 `.bin` 兼容扫描与清理；已下载态新增「另存为」（DocumentViewPicker + copyFile）与「删除已下载」（二次确认，含沙箱清理）；HTML 登录页嗅探改为仅服务端声明 html 才豁免；3.2 节「资料列表/详情」更新为 ✅；验证：`arkts_check` 0 error、`devecocli build` 成功、Mate 80 真机下载 13,946,942B PPTX 文件名为 `.pptx`、WPS/PreviewKit 正常渲染 3 张幻灯片、系统保存页文件名带 `.pptx` 并可写入选定目录、删除后沙箱为空 |
+| 2026-11-06 | schedule-personal-events：个人日程升级为 Preferences 持久化单一数据模型（`PersonalEventStore`，键 `@campusos/personal_events`，`PersonalEvent` 域模型 + tick 广播）；`ScheduleManager` 重写为门面（UI/AI 唯一入口），`StateManager` 移除内存态，AI 写工具改委托门面并删除 `AgentPersonalEvent` 旧模型；日程页个人日程与教务课程合并周网格（警示色 + 备忘徽标）+ 选中日合并列表 + 新增/编辑表单（日期时间弹窗录入）+ 详情（编辑/删除，删除二次确认）+ 日头选中切换；首页「今日课程」合并当天个人日程（按开始时间升序、备忘徽标、metricClasses 仍只统计课程）；Phase4 自检补 `ScheduleDates` 6 断言；3.2 节「个人日程」由 ⛔ 更新为 ✅；验证：`arkts_check` 0 error、`devecocli build` 成功（T001–T032，UI 验证归 spec-verify 会话） |

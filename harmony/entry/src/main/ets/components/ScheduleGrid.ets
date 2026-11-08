@@ -108,6 +108,10 @@ export class ScheduleBlock {
   startTime: string = '';
   /** 课程结束时间原文（HH:mm，可为空；详情弹层展示用） */
   endTime: string = '';
+  /** 条目类别：'course'（教务课程，默认）/ 'personal'（个人日程，警示色渲染） */
+  kind: string = 'course';
+  /** 条目 id（个人日程为 PersonalEvent.id，用于详情/编辑/删除定位；课程为空串） */
+  eventId: string = '';
 }
 
 /** 调色板条目：柔和底色 + 深色前景（对比度安全）+ 同系描边 */
@@ -208,6 +212,11 @@ export function assignScheduleColorIndexes(titles: string[]): Map<string, number
   return result;
 }
 
+/** 个人日程块配色（警示黄系，与课程调色板区分；Theme.warning 同源色值） */
+const PERSONAL_BLOCK_BG: string = 'rgba(217,119,6,0.12)';
+const PERSONAL_BLOCK_FG: string = '#D97706';
+const PERSONAL_BLOCK_BORDER: string = 'rgba(217,119,6,0.40)';
+
 /** 调色板取色（负数/越界安全取模） */
 function paletteAt(index: number): SchedulePaletteEntry {
   const n: number = SCHEDULE_PALETTE.length;
@@ -223,6 +232,37 @@ class ScheduleSlot {
   heightCells: number = 1;
   /** 同槽并列的课程块（1..n） */
   blocks: ScheduleBlock[] = [];
+}
+
+/** 课程块内容签名（复用门字段全集：date/title/节次/起止时间/地点/类别/id/配色） */
+function blockSignature(b: ScheduleBlock): string {
+  return b.date + '|' + b.title + '|' + String(b.startPeriod) + '|' + String(b.endPeriod)
+    + '|' + b.startTime + '|' + b.endTime + '|' + b.location + '|' + b.kind + '|' + b.eventId
+    + '|' + String(b.colorIndex);
+}
+
+/**
+ * 某日全部块的内容签名（日列 ForEach 复用门）：任一块内容变化 → key 变化 → 日列重建，
+ * 修复「slot/日列被复用时内层 ForEach 不重新求值」导致切周后内容不刷新的问题。
+ * 空数组返回稳定空串，不抛异常。
+ */
+function daySignature(blocks: ScheduleBlock[], dayIdx: number): string {
+  const parts: string[] = [];
+  for (let i: number = 0; i < blocks.length; i++) {
+    if (blocks[i].dayIndex === dayIdx) {
+      parts.push(blockSignature(blocks[i]));
+    }
+  }
+  return parts.join(';');
+}
+
+/** 渲染槽内容签名（slot ForEach 复用门）；空槽返回稳定空串，不抛异常 */
+function slotSignature(slot: ScheduleSlot): string {
+  const parts: string[] = [];
+  for (let i: number = 0; i < slot.blocks.length; i++) {
+    parts.push(blockSignature(slot.blocks[i]));
+  }
+  return parts.join(';');
 }
 
 function clampInt(v: number, lo: number, hi: number): number {
@@ -256,6 +296,8 @@ function blocksForDay(blocks: ScheduleBlock[], dayIndex: number): ScheduleBlock[
     b.date = raw.date;
     b.startTime = raw.startTime;
     b.endTime = raw.endTime;
+    b.kind = raw.kind;
+    b.eventId = raw.eventId;
     result.push(b);
   }
   result.sort((a: ScheduleBlock, c: ScheduleBlock): number => {
@@ -341,8 +383,14 @@ export struct ScheduleGrid {
   @Prop todayIndex: number = -1;
   /** 当前时刻距 0 点的分钟数（-1 = 无有效时间，不显示指示线） */
   @Prop nowMinuteOfDay: number = -1;
+  /** 个人日程块徽标文案（i18n，由页面传入；空串则不渲染徽标） */
+  @Prop personalBadge: string = '';
+  /** 选中日列下标 0-6（-1 = 无选中态；日头高亮背景） */
+  @Prop selectedIndex: number = -1;
   /** 课程块点击回调（默认空实现；由页面接管打开详情弹层） */
   onBlockSelect: (block: ScheduleBlock) => void = () => {};
+  /** 日头点击回调（页面切换选中日；不影响课程块点击） */
+  onDaySelect: (index: number) => void = () => {};
 
   /** 当前时间指示线纵向偏移（-1 = 隐藏；由 nowMinuteOfDay 与 6 大节刻度换算） */
   private nowLineOffset(): number {
@@ -371,19 +419,27 @@ export struct ScheduleGrid {
           Text(label)
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
-            .fontColor(Theme.text)
+            .fontColor(dayIdx === this.selectedIndex ? Theme.primary : Theme.text)
             .maxLines(1)
           if (dayIdx < this.dateLabels.length) {
             Text(this.dateLabels[dayIdx])
               .fontSize(9)
-              .fontColor(Theme.textMuted)
+              .fontColor(dayIdx === this.selectedIndex ? Theme.primary : Theme.textMuted)
               .maxLines(1)
               .margin({ top: 1 })
           }
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Center)
-      }, (label: string, dayIdx: number) => 'head-' + String(dayIdx) + '-' + label)
+        .padding({ top: 4, bottom: 4 })
+        .borderRadius(6)
+        .backgroundColor(dayIdx === this.selectedIndex ? Theme.primaryMuted : Color.Transparent)
+        .onClick(() => {
+          this.onDaySelect(dayIdx);
+        })
+      }, (label: string, dayIdx: number) => 'head-' + String(dayIdx) + '-' + label
+      + '-' + (dayIdx < this.dateLabels.length ? this.dateLabels[dayIdx] : '')
+      + '-' + (dayIdx === this.selectedIndex ? '1' : '0'))
     }
     .width('100%')
     .padding({ top: 6, bottom: 6 })
@@ -415,17 +471,28 @@ export struct ScheduleGrid {
   @Builder
   private BlockBuilder(block: ScheduleBlock, spanCells: number) {
     Column() {
+      if (block.kind === 'personal' && this.personalBadge.length > 0) {
+        Text(this.personalBadge)
+          .fontSize(8)
+          .fontColor('#FFFFFF')
+          .backgroundColor(PERSONAL_BLOCK_FG)
+          .borderRadius(4)
+          .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+          .maxLines(1)
+          .alignSelf(ItemAlign.Start)
+          .margin({ bottom: 2 })
+      }
       Text(block.title)
         .fontSize(10)
         .fontWeight(FontWeight.Medium)
-        .fontColor(paletteAt(block.colorIndex).fg)
+        .fontColor(block.kind === 'personal' ? PERSONAL_BLOCK_FG : paletteAt(block.colorIndex).fg)
         .maxLines(4)
         .lineHeight(13)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (block.location.trim().length > 0) {
         Text(block.location)
           .fontSize(9)
-          .fontColor(paletteAt(block.colorIndex).fg)
+          .fontColor(block.kind === 'personal' ? PERSONAL_BLOCK_FG : paletteAt(block.colorIndex).fg)
           .maxLines(5)
           .lineHeight(12)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -437,8 +504,11 @@ export struct ScheduleGrid {
     .height(spanCells * this.cellHeight - 2)
     .padding(4)
     .borderRadius(6)
-    .backgroundColor(paletteAt(block.colorIndex).bg)
-    .border({ width: 1, color: paletteAt(block.colorIndex).border })
+    .backgroundColor(block.kind === 'personal' ? PERSONAL_BLOCK_BG : paletteAt(block.colorIndex).bg)
+    .border({
+      width: 1,
+      color: block.kind === 'personal' ? PERSONAL_BLOCK_BORDER : paletteAt(block.colorIndex).border
+    })
     .clip(true)
     .onClick(() => {
       this.onBlockSelect(block);
@@ -484,7 +554,10 @@ export struct ScheduleGrid {
               ForEach(slot.blocks, (block: ScheduleBlock, blockIdx: number) => {
                 this.BlockBuilder(block, block.endPeriod - block.startPeriod + 1)
               }, (block: ScheduleBlock, blockIdx: number) =>
-              'blk-' + String(dayIdx) + '-' + String(slotIdx) + '-' + String(blockIdx) + '-' + block.title)
+              // key 覆盖影响渲染的全部字段：编辑日期/时间（跨节高度）/地点/类别后块立即刷新
+              'blk-' + String(dayIdx) + '-' + String(slotIdx) + '-' + String(blockIdx) + '-' + block.date
+                + '-' + block.title + '-' + block.eventId + '-' + String(block.startPeriod) + '-' + String(block.endPeriod)
+                + '-' + block.startTime + '-' + block.endTime + '-' + block.location + '-' + block.kind)
             }
             .width('100%')
             .height(slot.heightCells * this.cellHeight)
@@ -492,7 +565,8 @@ export struct ScheduleGrid {
             .border({ width: { bottom: 1 }, color: Theme.divider })
           }
         }, (slot: ScheduleSlot, slotIdx: number) =>
-        'slot-' + String(dayIdx) + '-' + String(slotIdx) + '-' + String(slot.heightCells) + '-' + String(slot.blocks.length))
+        'slot-' + String(dayIdx) + '-' + String(slotIdx) + '-' + String(slot.heightCells)
+          + '-' + String(slot.blocks.length) + '-' + slotSignature(slot))
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
@@ -523,7 +597,17 @@ export struct ScheduleGrid {
       Row() {
         ForEach(DAY_INDEXES, (dayIdx: number) => {
           this.DayColumnBuilder(dayIdx)
-        }, (dayIdx: number) => 'day-' + String(dayIdx))
+        }, (dayIdx: number) => {
+          // key 含日期/今日标志/当日全部块内容签名：切周或块内容变化时日列整体重建，
+          // 避免外层复用导致内层 slot/block ForEach 不重新求值；nowMinuteOfDay 仅追加到
+          // 今天列（dayIdx === todayIndex），60s tick 后仅今天列重建、NowLineBuilder 重算
+          // offset，其余 6 列 key 稳定不重建
+          const dateLabel: string = dayIdx < this.dateLabels.length ? this.dateLabels[dayIdx] : '';
+          return 'day-' + String(dayIdx) + '-' + dateLabel
+            + '-' + (dayIdx === this.todayIndex ? '1' : '0')
+            + '-' + daySignature(this.blocks, dayIdx)
+            + (dayIdx === this.todayIndex ? '-' + String(this.nowMinuteOfDay) : '');
+        })
       }
       .layoutWeight(1)
       .alignItems(VerticalAlign.Top)

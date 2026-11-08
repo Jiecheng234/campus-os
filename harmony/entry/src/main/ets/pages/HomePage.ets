@@ -21,6 +21,9 @@ import { I18n } from '../utils/I18n';
 import { parseDeadlineMs, manualDeadlineMs, formatDeadlineDistance } from '../utils/DeadlineFormat';
 import { ManualDeadlineStore } from '../state/ManualDeadlineStore';
 import { ManualDeadline } from '../domain/DeadlineTypes';
+import { ScheduleManager } from '../state/ScheduleManager';
+import { PersonalEvent } from '../domain/ScheduleTypes';
+import { formatDateText, timeToMinutes } from '../utils/ScheduleDates';
 
 /** 解析 "HH:MM(:SS)" 为当日分钟数；解析失败返回 -1（对齐原项目 findNextClass 的时间比较） */
 function parseHHmm(text: string): number {
@@ -45,6 +48,20 @@ function parseHHmm(text: string): number {
 @Component
 struct CourseRow {
   @Prop course: CourseItem = new CourseItem();
+  /** 语言订阅：个人日程「备忘」徽标随语言切换即时刷新 */
+  @StorageLink('locale') locale: string = 'zh';
+
+  /** 个人日程条目：警示色竖条/标题 + 「备忘」徽标（与日程页 PERSONAL_BLOCK 配色一致） */
+  private isPersonal(): boolean {
+    return this.course.kind === 'personal';
+  }
+
+  /** 第二行文案：有地点时「时间 · 地点」，否则只显示时间（个人日程地点可空，备注另行分行展示） */
+  private detailText(): string {
+    return this.course.location.length > 0
+      ? `${this.course.time}  ·  ${this.course.location}`
+      : this.course.time;
+  }
 
   build() {
     Flex({ direction: FlexDirection.Row, alignItems: ItemAlign.Stretch }) {
@@ -53,19 +70,43 @@ struct CourseRow {
         .borderRadius(2)
         .linearGradient({
           direction: GradientDirection.Bottom,
-          colors: [[Theme.primary, 0], [Theme.primaryDark, 1]]
+          colors: this.isPersonal()
+            ? [[Theme.warning, 0], [Theme.warning, 1]]
+            : [[Theme.primary, 0], [Theme.primaryDark, 1]]
         })
 
       Column({ space: 4 }) {
-        Text(this.course.title)
-          .fontSize(FontSize.body)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Theme.text)
-          .maxLines(1)
-        Text(`${this.course.time}  ·  ${this.course.location}`)
+        Row({ space: 6 }) {
+          Text(this.course.title)
+            .fontSize(FontSize.body)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.isPersonal() ? Theme.warning : Theme.text)
+            .maxLines(1)
+            .layoutWeight(1)
+          if (this.isPersonal()) {
+            Text(I18n.t('schedule.personal.badge', this.locale))
+              .fontSize(FontSize.micro)
+              .fontColor(Theme.warning)
+              .backgroundColor(Theme.warningMuted)
+              .borderRadius(Radius.sm)
+              .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+          }
+        }
+        .width('100%')
+
+        Text(this.detailText())
           .fontSize(FontSize.caption)
           .fontColor(Theme.textSecondary)
           .maxLines(1)
+
+        // 备注非空时独立一行追加展示（保持紧凑；课程/演示 note 为空不渲染）
+        if (this.course.note.trim().length > 0) {
+          Text(this.course.note)
+            .fontSize(FontSize.caption)
+            .fontColor(Theme.textMuted)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -181,12 +222,18 @@ export struct HomePage {
   @Prop @Watch('onActiveChange') active: boolean = false;
   /** store 变更信号：隐藏/常驻页面也能通过 AppStorage 收到手动 DDL 更新（FR-019） */
   @StorageLink('manualDdlTick') @Watch('onManualDdlTick') manualDdlTick: number = 0;
+  /** 今日个人日程（store 共享数据；真实/演示模式均合并进「今日课程」列表） */
+  @State personalEvents: PersonalEvent[] = [];
+  /** 个人日程变更信号：日程页/AI 写入后首页即时重载合并列表 */
+  @StorageLink('personalEventsTick') @Watch('onPersonalEventsTick') personalEventsTick: number = 0;
   private storeSubId: number = -1;
 
   aboutToAppear(): void {
     this.loadWeather();
     // 手动 DDL 共享数据：两模式均加载并订阅（学习页/AI 变更后首页即时重算）
     this.ensureManualDdlSubscription();
+    // 个人日程共享数据：两模式均加载（合并进今日课程列表）
+    this.loadPersonalEvents();
     if (!this.isRealMode()) {
       // 演示模式：指标与演示课程保持一致
       const m: BriefingMetrics = getBriefingMetrics();
@@ -220,12 +267,26 @@ export struct HomePage {
   private onActiveChange(): void {
     if (this.active) {
       this.ensureManualDdlSubscription();
+      this.loadPersonalEvents();
     }
   }
 
   /** store 变更信号：重载列表（与订阅双保险，覆盖隐藏页面） */
   private onManualDdlTick(): void {
     this.ensureManualDdlSubscription();
+  }
+
+  /** 重载今日个人日程（经 ScheduleManager 门面，两模式均生效） */
+  private loadPersonalEvents(): void {
+    const today: string = formatDateText(new Date());
+    ScheduleManager.listPersonalEventsForDate(today).then((events: PersonalEvent[]) => {
+      this.personalEvents = events;
+    });
+  }
+
+  /** 个人日程变更信号：重载今日合并列表（覆盖隐藏页面场景） */
+  private onPersonalEventsTick(): void {
+    this.loadPersonalEvents();
   }
 
   aboutToDisappear(): void {
@@ -332,6 +393,7 @@ export struct HomePage {
       item.title = events[i].title;
       item.time = events[i].startTime + ' - ' + events[i].endTime;
       item.location = events[i].location;
+      item.startMinute = parseHHmm(events[i].startTime);
       mapped.push(item);
     }
     this.todayCourses = mapped;
@@ -352,9 +414,40 @@ export struct HomePage {
     this.refreshSuggestions();
   }
 
-  /** 真实模式一律显示真实数据（空则显示"今日无课程安排"）；仅演示模式回落演示数据 */
+  /**
+   * 今日展示列表：课程 + 个人日程合并，按开始时间升序（同开始按标题）。
+   * metricClasses 仍只统计课程（个人日程不改变课程数指标）；仅演示模式回落演示课程。
+   */
   private getDisplayTodayCourses(): CourseItem[] {
-    return this.isRealMode() ? this.todayCourses : getTodayCourses();
+    const base: CourseItem[] = this.isRealMode() ? this.todayCourses : getTodayCourses();
+    const merged: CourseItem[] = [];
+    for (let i: number = 0; i < base.length; i++) {
+      merged.push(base[i]);
+    }
+    for (let i: number = 0; i < this.personalEvents.length; i++) {
+      const ev: PersonalEvent = this.personalEvents[i];
+      const item: CourseItem = new CourseItem();
+      item.kind = 'personal';
+      item.id = ev.id;
+      item.title = ev.title;
+      item.time = ev.startTime + ' - ' + ev.endTime;
+      // 地点与备注分别保留（不再用 location||note 吞掉备注；CourseRow 备注非空时分行展示）
+      item.location = ev.location;
+      item.note = ev.note;
+      item.startMinute = timeToMinutes(ev.startTime);
+      merged.push(item);
+    }
+    if (merged.length > 1) {
+      merged.sort((a: CourseItem, b: CourseItem): number => {
+        const am: number = a.startMinute >= 0 ? a.startMinute : parseHHmm(a.time.split(' - ')[0]);
+        const bm: number = b.startMinute >= 0 ? b.startMinute : parseHHmm(b.time.split(' - ')[0]);
+        if (am !== bm) {
+          return am - bm;
+        }
+        return a.title.localeCompare(b.title);
+      });
+    }
+    return merged;
   }
 
   syncCampusData(): void {
@@ -700,7 +793,8 @@ export struct HomePage {
                 .constraintSize({ maxWidth: '100%' })
                 .margin({ left: 15 })
             }
-          })
+          }, (item: CourseItem) => item.kind + '|' + item.id + '|' + item.title + '|' + item.time
+            + '|' + item.location + '|' + item.note)
           if (this.getDisplayTodayCourses().length === 0) {
             Text(this.scheduleOk ? this.tr('home.noClassesToday') : this.tr('home.scheduleDebugging'))
               .fontSize(FontSize.caption)

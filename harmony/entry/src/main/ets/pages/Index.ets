@@ -150,7 +150,7 @@ struct Index {
       .tabBar(this.TabBarBuilder(this.tr(this.tabKeys[1]), this.tabIcons[1], 1))
 
       TabContent() {
-        SchedulePage()
+        SchedulePage({ active: this.currentIndex === 2 })
       }
       .tabBar(this.TabBarBuilder(this.tr(this.tabKeys[2]), this.tabIcons[2], 2))
 

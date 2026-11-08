@@ -8,7 +8,8 @@
 > （17 个目录 / 68 个文件，用 `git mv` 保留历史）；2026-10-19 新增
 > `schedule-interaction`（新建，无迁移前目录）、
 > `course-registration-service`（新建，无迁移前目录）、
-> `learning-detail`（新建，无迁移前目录，2026-10-27）。
+> `learning-detail`（新建，无迁移前目录，2026-10-27）、
+> `schedule-personal-events`（新建，无迁移前目录，2026-11-06）。
 
 ## 进度总览
 
@@ -40,7 +41,8 @@
 | 20 | course-registration-service | `specs/course-registration-service/` | 29/29 | 🟡 构建+部署验证通过（build-only）；选课/退课真实增删待开放时段 | 选课系统服务：学期/已选/课余量搜索/选课/退课；写操作 POST 仅一次 + 三态判定；AI 工具注册归 course-registration-agent（T14），真实增删待开放时段受控验证 |
 | 21 | ai-governance | `specs/ai-governance/` | 29/29 | ✅ 完成 | build + 模拟器 UI 验证通过（审计持久化/脱敏/清空；28 权限域启停/恢复全部/重启持久化；权限门禁可读拒绝）；审计结果中的姓名类字段未脱敏，列为已知边界 |
 | 22 | learning-detail | `specs/learning-detail/` | 56/56 | ✅ 完成（含 T036–T056 评审修复与真机下载/导出走查） | 课程三分组聚合 + 严格拉取/失败重试；通知正文；资料带会话 WebView 预览 + 私有目录下载；下载扩展名按服务端类型修正，已下载可打开/另存为/删除；`ManualDeadlineStore` 学习页/首页/AI 同源 |
-| — | **合计** | 22 个 feature | **465 / 465** | **100%** | 任务闭环；功能边界见下节 |
+| 23 | schedule-personal-events | `specs/schedule-personal-events/` | 35/35 | ✅ 完成（build + 模拟器 UI 验证）：PersonalEventStore 持久化 + ScheduleManager 门面 + 日程页增删改查/详情/删除确认 + 选中日合并列表 + 首页合并展示 + AI 工具委托；四个用户故事 UI 验证通过（US1 首轮失败后修复表单默认时间与选择器即时刷新，复验全通过）；跨进程重启条目保留 | 个人日程 Preferences 持久化（`@campusos/personal_events`）单一数据模型；UI/AI 均经 `ScheduleManager` 门面；演示/真实模式均生效 |
+| — | **合计** | 23 个 feature | **500 / 500** | **100%** | 任务闭环；功能边界见下节 |
 
 > 旧口径（`376/385`、各 feature 的 `30/30` 等）与当前 `tasks.md` 不一致，已废弃。
 > `schedule-interaction` 已于 2026-10-19 提交（`11af855`），其任务计数已纳入本表。
@@ -58,7 +60,6 @@
 - **AI 治理 UI**：AI 权限页、AI 操作记录（审计）页已交付（ai-governance，2026-10-22）；智能监控页、AI 记忆管理入口未交付。
 - **AI 治理存储异常**：审计/权限仓库读取失败时不覆盖历史（审计只读不写、可重试）；权限仓库按 fail-open 处理（工具仍可用，页面提示不可用），需清除应用数据恢复；权限页在失败态仍显示 28/28，属已知 UX 边界。
 - **学习详情**：课程详情无聚合、通知正文不单独抓取、资料下载按钮无动作、手动 DDL 不持久化。
-- **个人日程**：无新增/编辑 UI；`ScheduleManager` 仅内存，AI 写工具直写 Preferences。
 - **其他**：天气详情页、成绩研究生切换、健康打卡/报修入口、缓存新鲜度页、本地通知接入未迁移。
 
 ### 2. RN 服务层已有、但 UI/AI 未暴露（鸿蒙未跟进）

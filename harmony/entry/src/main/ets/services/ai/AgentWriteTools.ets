@@ -11,8 +11,10 @@
  *
  * 【与参考实现的差异】
  *   - undo 环节不迁移（plan D4：治理链为 dry-run→确认→run→verify→审计）。
- *   - 个人备忘 / 自建 DDL 存储自建于此（RN 走 redux slice + storage）：
- *     personal events → StorageKeys.PERSONAL_EVENTS（模型 AgentPersonalEvent）；
+ *   - 个人备忘 / 自建 DDL 存储统一走共享 store（schedule-personal-events 特性起
+ *     个人备忘删除私有缓存，与日程页/首页同一份数据）：
+ *     personal events → ScheduleManager（内部 PersonalEventStore，模型 PersonalEvent，
+ *     StorageKeys.PERSONAL_EVENTS）；
  *     manual deadlines → StorageKeys.MANUAL_DEADLINES（复用 domain ManualDeadline，
  *     date/time 拆分字段）。
  *   - 字段适配：delId→cancelId；图书馆写接口成功码 status===0（RN 为 1）；
@@ -21,11 +23,12 @@
  *   - remember_preference 基于既有 AIMemoryStore（结构化键位合并）。
  * ============================================================================
  */
-import { AgentPersonalEvent, AgentToolDef } from '../../domain/AIAgentTypes';
+import { AgentToolDef } from '../../domain/AIAgentTypes';
 import { ActionPreview, ConfirmationSpec, ToolRisk, VerificationResult } from '../../domain/ActionTypes';
 import { ManualDeadline } from '../../domain/DeadlineTypes';
-import { PreferencesStorage } from '../../storage/PreferencesStorage';
-import { StorageKeys } from '../../storage/StorageKeys';
+import { PersonalEvent } from '../../domain/ScheduleTypes';
+import { PersonalEventInput } from '../../state/PersonalEventStore';
+import { ScheduleManager } from '../../state/ScheduleManager';
 import { AIMemoryStore } from '../../state/AIMemoryStore';
 import { ManualDeadlineStore } from '../../state/ManualDeadlineStore';
 import { SettingsManager } from '../../state/SettingsManager';
@@ -269,163 +272,40 @@ function confirmSpecOf(title: string, message: string, destructive: boolean): Co
   return spec;
 }
 
-function strOr(v: Object | undefined): string {
-  return typeof v === 'string' ? v : '';
-}
-
 // ============================================================
-// 个人备忘存储（AgentPersonalEvent；StorageKeys.PERSONAL_EVENTS）
+// 个人备忘存取（委托 ScheduleManager / PersonalEventStore，
+// 与日程页、首页同一份数据；本文件不再持有私有缓存）
 // ============================================================
-
-let personalEventsCache: AgentPersonalEvent[] = [];
-let personalEventsLoaded: boolean = false;
-
-async function loadPersonalEvents(): Promise<AgentPersonalEvent[]> {
-  if (personalEventsLoaded) {
-    return personalEventsCache;
-  }
-  const items: AgentPersonalEvent[] = [];
-  try {
-    const raw: string = await PreferencesStorage.getString(StorageKeys.PERSONAL_EVENTS, '');
-    if (raw.length > 0) {
-      const parsed: Object = JSON.parse(raw) as Object;
-      if (Array.isArray(parsed)) {
-        const arr: Object[] = parsed as Object[];
-        for (let i: number = 0; i < arr.length; i++) {
-          const item: AgentPersonalEvent | undefined = parsePersonalEvent(arr[i]);
-          if (item !== undefined) {
-            items.push(item);
-          }
-        }
-      }
-    }
-  } catch (e) {
-    Log.w(LOG_TAG, 'personal events load failed, fallback to empty');
-  }
-  personalEventsCache = items;
-  personalEventsLoaded = true;
-  return personalEventsCache;
-}
-
-function parsePersonalEvent(entry: Object): AgentPersonalEvent | undefined {
-  if (entry === null || typeof entry !== 'object') {
-    return undefined;
-  }
-  const rec: Record<string, Object> = entry as Record<string, Object>;
-  const id: Object | undefined = rec['id'];
-  const date: Object | undefined = rec['date'];
-  const title: Object | undefined = rec['title'];
-  if (typeof id !== 'string' || typeof date !== 'string' || typeof title !== 'string') {
-    return undefined;
-  }
-  const ev: AgentPersonalEvent = new AgentPersonalEvent();
-  ev.id = id;
-  ev.date = date;
-  ev.title = title;
-  ev.startTime = strOr(rec['startTime']);
-  ev.endTime = strOr(rec['endTime']);
-  ev.location = strOr(rec['location']);
-  ev.note = strOr(rec['note']);
-  return ev;
-}
-
-async function persistPersonalEvents(items: AgentPersonalEvent[]): Promise<void> {
-  personalEventsCache = items;
-  personalEventsLoaded = true;
-  try {
-    await PreferencesStorage.setJson<AgentPersonalEvent[]>(StorageKeys.PERSONAL_EVENTS, items);
-  } catch (e) {
-    Log.w(LOG_TAG, 'personal events persist failed len=%{public}d', items.length);
-  }
-}
 
 async function appendPersonalEvent(date: string, title: string, startTime: string,
-  endTime: string, location: string, note: string): Promise<AgentPersonalEvent> {
-  const events: AgentPersonalEvent[] = await loadPersonalEvents();
-  const ev: AgentPersonalEvent = new AgentPersonalEvent();
-  ev.id = 'pe-' + Date.now() + '-' + Math.random().toString(36).substring(2, 8);
-  ev.date = normalizeDateString(date).length > 0 ? normalizeDateString(date) : date;
-  ev.title = title;
-  ev.startTime = startTime;
-  ev.endTime = endTime;
-  ev.location = location;
-  ev.note = note;
-  events.push(ev);
-  await persistPersonalEvents(events);
-  return ev;
+  endTime: string, location: string, note: string): Promise<PersonalEvent | undefined> {
+  const input: PersonalEventInput = new PersonalEventInput();
+  input.date = date;
+  input.title = title;
+  input.startTime = startTime;
+  input.endTime = endTime;
+  input.location = location;
+  input.note = note;
+  return ScheduleManager.addPersonalEvent(input);
 }
 
 async function deletePersonalEventById(id: string): Promise<boolean> {
-  const trimmed: string = id.trim();
-  if (trimmed.length === 0) {
-    return false;
-  }
-  const events: AgentPersonalEvent[] = await loadPersonalEvents();
-  const next: AgentPersonalEvent[] = [];
-  let removed: boolean = false;
-  for (let i: number = 0; i < events.length; i++) {
-    if (events[i].id === trimmed) {
-      removed = true;
-    } else {
-      next.push(events[i]);
-    }
-  }
-  if (!removed) {
-    return false;
-  }
-  await persistPersonalEvents(next);
-  return true;
+  return ScheduleManager.removePersonalEvent(id);
 }
 
 /** 备忘定位：id → 标题全等 → 标题包含（对齐 RN findPersonalEvent） */
-async function findPersonalEvent(key: string): Promise<AgentPersonalEvent | undefined> {
-  const trimmed: string = key.trim();
-  if (trimmed.length === 0) {
-    return undefined;
-  }
-  const events: AgentPersonalEvent[] = await loadPersonalEvents();
-  for (let i: number = 0; i < events.length; i++) {
-    if (events[i].id === trimmed) {
-      return events[i];
-    }
-  }
-  for (let i: number = 0; i < events.length; i++) {
-    if (events[i].title === trimmed) {
-      return events[i];
-    }
-  }
-  for (let i: number = 0; i < events.length; i++) {
-    if (events[i].title.includes(trimmed)) {
-      return events[i];
-    }
-  }
-  return undefined;
+async function findPersonalEvent(key: string): Promise<PersonalEvent | undefined> {
+  return ScheduleManager.findPersonalEvent(key);
 }
 
 /** 按日期区间列备忘（起止均闭区间；空串不设限；按日期+开始时间排序） */
-async function listPersonalEventsInRange(startDate: string, endDate: string): Promise<AgentPersonalEvent[]> {
-  const events: AgentPersonalEvent[] = await loadPersonalEvents();
+async function listPersonalEventsInRange(startDate: string, endDate: string): Promise<PersonalEvent[]> {
   const start: string = startDate.length > 0 ? normalizeDateString(startDate) : '';
   const end: string = endDate.length > 0 ? normalizeDateString(endDate) : '';
-  const out: AgentPersonalEvent[] = [];
-  for (let i: number = 0; i < events.length; i++) {
-    const d: string = normalizeDateString(events[i].date);
-    if (start.length > 0 && d < start) {
-      continue;
-    }
-    if (end.length > 0 && d > end) {
-      continue;
-    }
-    out.push(events[i]);
-  }
-  out.sort((a: AgentPersonalEvent, b: AgentPersonalEvent): number => {
-    const dc: number = a.date.localeCompare(b.date);
-    return dc !== 0 ? dc : a.startTime.localeCompare(b.startTime);
-  });
-  return out;
+  return ScheduleManager.listPersonalEventsInRange(start, end);
 }
 
-function personalEventSummary(e: AgentPersonalEvent): Record<string, Object> {
+function personalEventSummary(e: PersonalEvent): Record<string, Object> {
   const rec: Record<string, Object> = {};
   rec['id'] = e.id;
   rec['date'] = e.date;
@@ -1108,7 +988,7 @@ function buildAddPersonalEventTool(): AgentToolDef {
   t.verify = async (args: Record<string, Object>, result: Record<string, Object>): Promise<VerificationResult> => {
     const idVal: Object | undefined = result['id'];
     if (typeof idVal === 'string' && idVal.length > 0) {
-      const found: AgentPersonalEvent | undefined = await findPersonalEvent(idVal);
+      const found: PersonalEvent | undefined = await findPersonalEvent(idVal);
       if (found !== undefined) {
         return okVerify('已在个人备忘中确认');
       }
@@ -1121,9 +1001,12 @@ function buildAddPersonalEventTool(): AgentToolDef {
     if (date.length === 0 || title.length === 0) {
       return failResult('请提供有效日期与标题');
     }
-    const ev: AgentPersonalEvent = await appendPersonalEvent(date, title,
+    const ev: PersonalEvent | undefined = await appendPersonalEvent(date, title,
       argString(args, 'startTime').trim(), argString(args, 'endTime').trim(),
       argString(args, 'location').trim(), argString(args, 'note').trim());
+    if (ev === undefined) {
+      return failResult('添加失败：请检查日期与时间（需为 HH:mm 且结束晚于开始）');
+    }
     return { 'ok': true, 'id': ev.id, 'message': '已添加备忘' };
   };
   return t;
@@ -1146,7 +1029,7 @@ function buildRemovePersonalEventTool(): AgentToolDef {
   t.requiresConfirmation = true;
   t.summarize = (args: Record<string, Object>): string => '删除备忘：' + argString(args, 'idOrTitle');
   t.dryRun = async (args: Record<string, Object>): Promise<ActionPreview> => {
-    const found: AgentPersonalEvent | undefined = await findPersonalEvent(argString(args, 'idOrTitle'));
+    const found: PersonalEvent | undefined = await findPersonalEvent(argString(args, 'idOrTitle'));
     if (found === undefined) {
       throw new Error('未找到匹配备忘：' + argString(args, 'idOrTitle'));
     }
@@ -1158,12 +1041,12 @@ function buildRemovePersonalEventTool(): AgentToolDef {
       '将删除：' + argString(args, 'idOrTitle') + '\n（仅删除自建备忘，不影响教务课表）', false);
   };
   t.verify = async (args: Record<string, Object>, result: Record<string, Object>): Promise<VerificationResult> => {
-    const found: AgentPersonalEvent | undefined = await findPersonalEvent(argString(args, 'idOrTitle'));
+    const found: PersonalEvent | undefined = await findPersonalEvent(argString(args, 'idOrTitle'));
     return found !== undefined ? failVerify('删除后该备忘仍存在') : okVerify('已确认备忘删除');
   };
   t.run = async (args: Record<string, Object>): Promise<Record<string, Object>> => {
     const key: string = argString(args, 'idOrTitle');
-    const found: AgentPersonalEvent | undefined = await findPersonalEvent(key);
+    const found: PersonalEvent | undefined = await findPersonalEvent(key);
     if (found === undefined) {
       return failResult('未找到匹配备忘：' + key);
     }
@@ -1256,7 +1139,7 @@ export class AgentWriteTools {
   }
 
   /** 按日期区间列个人备忘（AgentTools 读工具 get_week_schedule / list_personal_events 用） */
-  static async listPersonalEventsInRange(startDate: string, endDate: string): Promise<AgentPersonalEvent[]> {
+  static async listPersonalEventsInRange(startDate: string, endDate: string): Promise<PersonalEvent[]> {
     return listPersonalEventsInRange(startDate, endDate);
   }
 }

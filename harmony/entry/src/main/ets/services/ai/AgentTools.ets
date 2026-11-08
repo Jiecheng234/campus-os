@@ -25,9 +25,10 @@
  *     select_course / drop_course（不可逆/不迁移）。
  * ============================================================================
  */
-import { AgentPersonalEvent, AgentToolDef } from '../../domain/AIAgentTypes';
+import { AgentToolDef } from '../../domain/AIAgentTypes';
 import { ToolRisk } from '../../domain/ActionTypes';
 import { ManualDeadline } from '../../domain/DeadlineTypes';
+import { PersonalEvent } from '../../domain/ScheduleTypes';
 import { SettingsManager } from '../../state/SettingsManager';
 import { SessionManager } from '../auth/SessionManager';
 import {
@@ -1694,10 +1695,10 @@ function buildListPersonalEventsTool(): AgentToolDef {
       start = week[0];
       end = week[6];
     }
-    const events: AgentPersonalEvent[] = await AgentWriteTools.listPersonalEventsInRange(start, end);
+    const events: PersonalEvent[] = await AgentWriteTools.listPersonalEventsInRange(start, end);
     const arr: Object[] = [];
     for (let i: number = 0; i < events.length; i++) {
-      const e: AgentPersonalEvent = events[i];
+      const e: PersonalEvent = events[i];
       const rec: Record<string, Object> = {};
       rec['id'] = e.id;
       rec['date'] = e.date;
@@ -1744,7 +1745,7 @@ function buildGetWeekScheduleTool(): AgentToolDef {
         // 课表失败：仅返回个人备忘
       }
     }
-    const personal: AgentPersonalEvent[] =
+    const personal: PersonalEvent[] =
       await AgentWriteTools.listPersonalEventsInRange(dates[0], dates[6]);
     const byDay: Record<string, Object> = {};
     for (let d: number = 0; d < dates.length; d++) {
@@ -1762,7 +1763,7 @@ function buildGetWeekScheduleTool(): AgentToolDef {
         }
       }
       for (let i: number = 0; i < personal.length; i++) {
-        const p: AgentPersonalEvent = personal[i];
+        const p: PersonalEvent = personal[i];
         if (normalizeDateString(p.date) === date) {
           const rec: Record<string, Object> = {};
           rec['kind'] = 'personal';

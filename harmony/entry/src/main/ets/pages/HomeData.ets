@@ -11,6 +11,14 @@ export class CourseItem {
   time: string = '';
   title: string = '';
   location: string = '';
+  /** 备注（个人日程 note 独立保留，分行展示；课程/演示为空串） */
+  note: string = '';
+  /** 条目类别：'course'（课程，默认）/ 'personal'（个人日程） */
+  kind: string = 'course';
+  /** 条目 id（个人日程为 PersonalEvent.id；课程/演示为空串） */
+  id: string = '';
+  /** 开始时间当日分钟数（合并排序用；-1 = 未解析） */
+  startMinute: number = -1;
 }
 
 export class BriefingMetrics {
@@ -36,18 +44,21 @@ export function getTodayCourses(): CourseItem[] {
   c1.time = '08:00 - 09:35';
   c1.title = '高等数学(1)';
   c1.location = '六教 6A118';
+  c1.startMinute = 480;
   list.push(c1);
 
   const c2: CourseItem = new CourseItem();
   c2.time = '10:10 - 11:45';
   c2.title = '大学物理B(2)';
   c2.location = '四教 4302';
+  c2.startMinute = 610;
   list.push(c2);
 
   const c3: CourseItem = new CourseItem();
   c3.time = '14:00 - 15:35';
   c3.title = '线性代数';
   c3.location = '六教 6A215';
+  c3.startMinute = 840;
   list.push(c3);
   return list;
 }
