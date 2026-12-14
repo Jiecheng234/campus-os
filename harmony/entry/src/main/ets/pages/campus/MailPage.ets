@@ -974,6 +974,7 @@ export struct MailPage {
       detail: this.detail,
       loading: this.detailLoading,
       errorText: this.detailError,
+      demoMode: this.isDemo,
       onBack: () => {
         this.goBackOneLevel();
       },

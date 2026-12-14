@@ -22,6 +22,11 @@ import {
   isTwoFactorRequiredPage, resolveTwoFactorAction,
   classifyTrustDeviceResponse, parseTwoFactorVerifyResponse
 } from '../services/auth/AuthGuards';
+import {
+  isValidMailAttachmentPart, sanitizeMailAttachmentName, mailAttachmentExtension,
+  mailAttachmentErrorKey, buildMailAttachmentLocalPath, MAIL_ATT_ERR_TOO_LARGE
+} from '../services/campus/MailAttachmentGuard';
+import { decodeAttachmentBodyBytes, estimateEncodedSize } from '../services/campus/MailService';
 
 const DOMAIN: number = 0xCAFE;
 const TAG: string = 'Phase4Test';
@@ -69,6 +74,7 @@ export function runPhase4SelfTest(): number {
   runStateTests();
   runScheduleDateTests();
   runAuthGuardTests();
+  runMailAttachmentTests();
 
   // T03 选课系统纯函数 fixture 自测（内嵌 fixture，无网络请求）
   const courseReg: CourseRegSelfTestSummary = runCourseRegSelfTest();
@@ -262,6 +268,66 @@ function runAuthGuardTests(): void {
     return ok.status === TwoFactorVerifyStatus.SUCCESS && ok.redirectUrl.length > 0 &&
       fail.status === TwoFactorVerifyStatus.FAILED && fail.message.length > 0 &&
       missing.status === TwoFactorVerifyStatus.MISSING_REDIRECT;
+  });
+}
+
+/** mail-attachments（T08）：附件 part 白名单、文件名清洗与错误码映射纯函数断言 */
+function runMailAttachmentTests(): void {
+  TestRunner.test('MailAttachment valid/invalid part', () => {
+    return isValidMailAttachmentPart('1') && isValidMailAttachmentPart('1.6')
+      && isValidMailAttachmentPart('1.2.3')
+      && !isValidMailAttachmentPart('')
+      && !isValidMailAttachmentPart('../2')
+      && !isValidMailAttachmentPart('1..2')
+      && !isValidMailAttachmentPart('1.')
+      && !isValidMailAttachmentPart('1.a');
+  });
+  TestRunner.test('MailAttachment sanitize traversal names', () => {
+    const a: string = sanitizeMailAttachmentName('../../evil.pdf');
+    const b: string = sanitizeMailAttachmentName('a/b\\c<div>.pdf');
+    return a.length > 0 && a.indexOf('/') < 0 && a.indexOf('\\') < 0 && a.indexOf('..') < 0
+      && a.indexOf('.') !== 0
+      && b.length > 0 && b.indexOf('/') < 0 && b.indexOf('\\') < 0 && b.indexOf('<') < 0;
+  });
+  TestRunner.test('MailAttachment sanitize empty/dots/long/control', () => {
+    const s: string = sanitizeMailAttachmentName('a'.repeat(200) + '.pdf');
+    return sanitizeMailAttachmentName('..') === ''
+      && sanitizeMailAttachmentName(' . ') === ''
+      && sanitizeMailAttachmentName('a\nb\tc:.pdf').indexOf('\n') < 0
+      && s.length <= 120 && s.indexOf('.') !== 0;
+  });
+  TestRunner.test('MailAttachment extension and error keys', () => {
+    return mailAttachmentExtension('Training visa .PDF') === 'pdf'
+      && mailAttachmentExtension('README') === 'bin'
+      && mailAttachmentExtension('a.bad ext') === 'bin'
+      && mailAttachmentErrorKey(MAIL_ATT_ERR_TOO_LARGE) === 'mail.attachment.error.tooLarge'
+      && mailAttachmentErrorKey('unknown') === 'mail.attachment.downloadFailed';
+  });
+  TestRunner.test('MailAttachment local path stays inside private dir', () => {
+    const dir: string = '/data/app/mail_attachments';
+    const p1: string = buildMailAttachmentLocalPath(dir, '../msg/../../x', '1.6', '../../evil.pdf');
+    const p2: string = buildMailAttachmentLocalPath(dir, '../msg/../../x', '1.7', '../../evil.pdf');
+    return p1.startsWith(dir + '/') && p1.indexOf('..') < 0 && p1.indexOf('\\') < 0
+      && p1 !== p2
+      && buildMailAttachmentLocalPath(dir, 'msg', '1', '').startsWith(dir + '/');
+  });
+  TestRunner.test('MailAttachment decode base64/plain/QP bytes', () => {
+    const b64: Uint8Array = decodeAttachmentBodyBytes('SGVsbG8=\r\n', 'Base64');
+    const qp: Uint8Array = decodeAttachmentBodyBytes('A=42C=\r\nD', 'quoted-printable');
+    const plain: Uint8Array = decodeAttachmentBodyBytes('hi', '7bit');
+    let rejected: boolean = false;
+    try {
+      decodeAttachmentBodyBytes('AAA!AAAA', 'base64');
+    } catch (e) {
+      rejected = e instanceof Error && e.message === 'attachment_decode_failed';
+    }
+    return b64.length === 5 && b64[0] === 72 && b64[4] === 111
+      && qp.length === 4 && qp[0] === 65 && qp[3] === 68
+      && plain.length === 2 && rejected;
+  });
+  TestRunner.test('MailAttachment size estimate case-insensitive', () => {
+    return estimateEncodedSize('QUJD', 'Base64') === 3
+      && estimateEncodedSize('QUJD', 'base64') === 3;
   });
 }
 

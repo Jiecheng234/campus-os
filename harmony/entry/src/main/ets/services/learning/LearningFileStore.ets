@@ -11,13 +11,13 @@
  *
  * 服务层错误一律技术英文（页面负责转成 i18n 可读文案），不硬编码用户可见中文。
  */
-import { common, Want, wantConstant } from '@kit.AbilityKit';
-import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
-import { filePreview } from '@kit.PreviewKit';
+import { common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { CampusDataService, CampusFile } from '../campus/CampusDataService';
 import { HttpBytesResponse } from '../HttpClient';
 import { SessionManager } from '../auth/SessionManager';
 import { Log } from '../../utils/Logger';
+import { LocalFilePreview } from '../../utils/LocalFilePreview';
 
 /** 下载目录名（位于应用 filesDir 下） */
 const DOWNLOAD_DIR_NAME: string = 'learn_downloads';
@@ -160,47 +160,10 @@ export class LearningFileStore {
   /**
    * 打开已下载文件（FR-015）：系统预览（Preview Kit）优先，startAbility(viewData) 回退。
    * 返回是否成功拉起。目标不存在直接返回 false（不拉起空 URI）。
+   * T08 起委托 LocalFilePreview，与邮件附件共用同一实现。
    */
   static async openDownloaded(context: common.UIAbilityContext, path: string, file: CampusFile): Promise<boolean> {
-    // 打开前确认文件仍存在（下载记录可能已被系统清理）
-    try {
-      fileIo.statSync(path);
-    } catch (e) {
-      Log.i('LearnFile', 'FILE_OPEN target missing');
-      return false;
-    }
-    const uri: string = fileUri.getUriFromPath(path);
-    const mimeType: string = LearningFileStore.guessMimeType(path);
-    try {
-      const previewInfo: filePreview.PreviewInfo = {
-        title: file.title.length > 0 ? file.title : 'download',
-        uri: uri,
-        mimeType: mimeType
-      };
-      await filePreview.openPreview(context, previewInfo);
-      Log.i('LearnFile', 'FILE_OPEN preview ok');
-      return true;
-    } catch (e) {
-      Log.i('LearnFile', 'FILE_OPEN preview fallback');
-    }
-    try {
-      const want: Want = {
-        action: 'ohos.want.action.viewData',
-        uri: uri,
-        // 临时授权读：接收方应用需要读该 URI 的权限
-        flags: wantConstant.Flags.FLAG_AUTH_READ_URI_PERMISSION
-      };
-      // MIME 无法确定时不传空 type（交由系统按后缀判断）
-      if (mimeType.length > 0) {
-        want.type = mimeType;
-      }
-      await context.startAbility(want);
-      Log.i('LearnFile', 'FILE_OPEN startAbility ok');
-      return true;
-    } catch (e) {
-      Log.i('LearnFile', 'FILE_OPEN all failed');
-      return false;
-    }
+    return LocalFilePreview.open(context, path, file.title);
   }
 
   /**
@@ -227,106 +190,16 @@ export class LearningFileStore {
   /**
    * 另存为：打开系统文件选择器，把已下载文件复制到用户可见位置。
    * 返回是否成功保存（用户取消返回 false）。
+   * T08 起委托 LocalFilePreview，与邮件附件共用同一实现。
    */
   static async exportTo(context: common.UIAbilityContext, path: string, file: CampusFile): Promise<string> {
-    try {
-      const ext: string = LearningFileStore.extOf(path);
-      const options: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
-      options.newFileNames = [LearningFileStore.displayFileName(file, ext)];
-      if (ext.length > 0) {
-        options.fileSuffixChoices = ['.' + ext];
-      }
-      const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
-      const uris: string[] = await documentPicker.save(options);
-      if (uris.length === 0) {
-        return 'cancelled';
-      }
-      const src: fileIo.File = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
-      let dst: fileIo.File | undefined = undefined;
-      try {
-        dst = fileIo.openSync(uris[0],
-          fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-        fileIo.copyFileSync(src.fd, dst.fd);
-      } finally {
-        fileIo.closeSync(src);
-        if (dst !== undefined) {
-          fileIo.closeSync(dst);
-        }
-      }
-      Log.i('LearnFile', 'FILE_EXPORT ok');
-      return 'ok';
-    } catch (e) {
-      Log.w('LearnFile', 'FILE_EXPORT failed');
-      return 'failed';
-    }
+    const ext: string = LearningFileStore.extOf(path);
+    return LocalFilePreview.exportTo(context, path, LearningFileStore.displayFileName(file, ext));
   }
 
   /** 按扩展名给出 MIME（对照 Preview Kit 支持类型表）；无法确定返回空串（系统按后缀判断） */
-  static guessMimeType(fileName: string): string {    const ext: string = LearningFileStore.extOf(fileName);
-    if (ext === 'txt') {
-      return 'text/plain';
-    }
-    if (ext === 'html' || ext === 'htm') {
-      return 'text/html';
-    }
-    if (ext === 'xml') {
-      return 'text/xml';
-    }
-    if (ext === 'csv') {
-      return 'text/csv';
-    }
-    if (ext === 'pdf') {
-      return 'application/pdf';
-    }
-    if (ext === 'doc') {
-      return 'application/msword';
-    }
-    if (ext === 'docx') {
-      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    }
-    if (ext === 'xls') {
-      return 'application/vnd.ms-excel';
-    }
-    if (ext === 'xlsx') {
-      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    }
-    if (ext === 'ppt') {
-      return 'application/vnd.ms-powerpoint';
-    }
-    if (ext === 'pptx') {
-      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-    }
-    if (ext === 'jpg' || ext === 'jpeg') {
-      return 'image/jpeg';
-    }
-    if (ext === 'png') {
-      return 'image/png';
-    }
-    if (ext === 'gif') {
-      return 'image/gif';
-    }
-    if (ext === 'webp') {
-      return 'image/webp';
-    }
-    if (ext === 'bmp') {
-      return 'image/bmp';
-    }
-    if (ext === 'svg') {
-      return 'image/svg+xml';
-    }
-    if (ext === 'mp4') {
-      return 'video/mp4';
-    }
-    if (ext === 'mp3') {
-      return 'audio/mpeg';
-    }
-    if (ext === 'wav') {
-      return 'audio/x-wav';
-    }
-    if (ext === 'zip') {
-      return 'application/zip';
-    }
-    return '';
+  static guessMimeType(fileName: string): string {
+    return LocalFilePreview.guessMimeType(fileName);
   }
 
   /** 文件标识前缀（fileId → id → 标题 → download），用于路径、扫描与删除 */

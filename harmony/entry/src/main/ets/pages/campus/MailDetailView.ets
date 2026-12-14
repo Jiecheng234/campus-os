@@ -12,6 +12,7 @@
  * 父组件负责：拉取详情（readMessage）、同步 Coremail Cookie、返回层级管理。
  * ============================================================================
  */
+import { common } from '@kit.AbilityKit';
 import { Theme, Space, Radius, FontSize } from '../Theme';
 import { DetailHeader } from '../../components/Ui';
 import {
@@ -21,6 +22,13 @@ import {
   MailFolder,
   MAIL_FOLDERS,
 } from '../../services/campus/MailService';
+import { MailAttachmentStore } from '../../services/campus/MailAttachmentStore';
+import {
+  MAIL_ATT_ERR_PART_INVALID,
+  isValidMailAttachmentPart,
+  mailAttachmentErrorKey,
+  sanitizeMailAttachmentName,
+} from '../../services/campus/MailAttachmentGuard';
 import { webview } from '@kit.ArkWeb';
 import { Log } from '../../utils/Logger';
 import { I18n } from '../../utils/I18n';
@@ -86,6 +94,165 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/**
+ * 邮件附件行（T08）：独立维护 idle/downloading/done/failed 状态，不改 detail prop（避免 WebView 重载）。
+ * 下载经 MailAttachmentStore → MailService（页面不直接持有网络细节）；打开复用共享 LocalFilePreview。
+ */
+@Component
+struct MailAttachmentRow {
+  @Prop att: MailAttachment = new MailAttachment();
+  @Prop messageId: string = '';
+  @Prop demoMode: boolean = false;
+  @StorageLink('locale') locale: string = 'zh';
+  @State status: string = 'idle';
+  @State localPath: string = '';
+  @State errorCode: string = '';
+  @State opening: boolean = false;
+
+  private tr(key: string): string {
+    return I18n.t(key, this.locale);
+  }
+
+  private showToast(message: string): void {
+    this.getUIContext().getPromptAction().showToast({ message: message, duration: 2500 });
+  }
+
+  private displayName(): string {
+    const safe: string = sanitizeMailAttachmentName(this.att.name);
+    return safe.length > 0 ? safe : this.tr('mail.attachment.unnamed');
+  }
+
+  private errorText(): string {
+    if (this.errorCode.length === 0) {
+      return '';
+    }
+    return this.tr(mailAttachmentErrorKey(this.errorCode));
+  }
+
+  aboutToAppear(): void {
+    if (this.demoMode || !isValidMailAttachmentPart(this.att.part)) {
+      return;
+    }
+    const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    const path: string = MailAttachmentStore.downloadedPath(
+      context, this.messageId, this.att.part, this.att.name);
+    if (path.length > 0) {
+      this.localPath = path;
+      this.status = 'done';
+    }
+  }
+
+  private startDownload(): void {
+    if (this.demoMode) {
+      this.showToast(this.tr('mail.attachment.demoUnavailable'));
+      return;
+    }
+    if (this.status === 'downloading') {
+      return;
+    }
+    if (!isValidMailAttachmentPart(this.att.part)) {
+      this.status = 'failed';
+      this.errorCode = MAIL_ATT_ERR_PART_INVALID;
+      this.showToast(this.errorText());
+      return;
+    }
+    this.status = 'downloading';
+    this.errorCode = '';
+    const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    MailAttachmentStore.download(context, this.messageId, this.att).then((path: string) => {
+      this.localPath = path;
+      this.status = 'done';
+      this.errorCode = '';
+    }).catch((e: Error) => {
+      this.status = 'failed';
+      this.errorCode = e.message.length > 0 ? e.message : 'unknown';
+      Log.i('MailAtt', 'ATT_UI_DOWNLOAD_FAILED code_len=%{public}d', e.message.length);
+      this.showToast(this.errorText());
+    });
+  }
+
+  private openLocal(): void {
+    if (this.demoMode) {
+      this.showToast(this.tr('mail.attachment.demoUnavailable'));
+      return;
+    }
+    if (this.localPath.length === 0 || this.opening) {
+      return;
+    }
+    this.opening = true;
+    const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+    MailAttachmentStore.openDownloaded(context, this.localPath, this.att.name).then((ok: boolean) => {
+      this.opening = false;
+      if (!ok) {
+        this.showToast(this.tr('mail.attachment.openFailed'));
+      }
+    }).catch((): void => {
+      this.opening = false;
+      this.showToast(this.tr('mail.attachment.openFailed'));
+    });
+  }
+
+  build() {
+    Row({ space: Space.sm }) {
+      Text('📎')
+        .fontSize(FontSize.caption)
+      Column({ space: 2 }) {
+        Text(this.displayName())
+          .fontSize(FontSize.caption)
+          .fontColor(Theme.text)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (formatFileSize(this.att.size).length > 0) {
+          Text(formatFileSize(this.att.size))
+            .fontSize(FontSize.micro)
+            .fontColor(Theme.textMuted)
+        }
+        if (this.status === 'failed' && this.errorCode.length > 0) {
+          Text(this.errorText())
+            .fontSize(FontSize.micro)
+            .fontColor(Theme.error)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+
+      if (this.status === 'downloading') {
+        Text(this.tr('mail.attachment.downloading'))
+          .fontSize(FontSize.micro)
+          .fontColor(Theme.textMuted)
+          .padding({ left: 10, right: 4, top: 8, bottom: 8 })
+      } else if (this.status === 'done') {
+        Text(this.tr('mail.attachment.open'))
+          .fontSize(FontSize.micro)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Theme.primary)
+          .padding({ left: 10, right: 4, top: 8, bottom: 8 })
+          .onClick(() => { this.openLocal(); })
+      } else if (this.status === 'failed') {
+        Text(this.tr('mail.attachment.retry'))
+          .fontSize(FontSize.micro)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Theme.error)
+          .padding({ left: 10, right: 4, top: 8, bottom: 8 })
+          .onClick(() => { this.startDownload(); })
+      } else {
+        Text(this.tr('mail.attachment.download'))
+          .fontSize(FontSize.micro)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Theme.primary)
+          .padding({ left: 10, right: 4, top: 8, bottom: 8 })
+          .onClick(() => { this.startDownload(); })
+      }
+    }
+    .width('100%')
+    .constraintSize({ maxWidth: '100%' })
+    .alignItems(VerticalAlign.Center)
+    .padding({ top: Space.sm, bottom: Space.sm })
+  }
+}
+
 // ============================================================
 // 组件
 // ============================================================
@@ -96,6 +263,8 @@ export struct MailDetailView {
   @Prop @Watch('onDetailChanged') detail: MailMessageDetail = new MailMessageDetail();
   @Prop loading: boolean = false;
   @Prop errorText: string = '';
+  /** 演示模式（父页面 MailPage 传入）：附件操作仅提示不可用，零请求 */
+  @Prop demoMode: boolean = false;
   onBack: () => void = () => {};
   onRetry: () => void = () => {};
   /** 删除当前邮件（父组件负责二次确认与服务调用） */
@@ -329,29 +498,14 @@ export struct MailDetailView {
         .fontColor(Theme.text)
         .width('100%')
 
-      ForEach(this.detail.attachments, (att: MailAttachment) => {
-        Row({ space: Space.sm }) {
-          Text('📎')
-            .fontSize(FontSize.caption)
-          Column({ space: 2 }) {
-            Text(att.name)
-              .fontSize(FontSize.caption)
-              .fontColor(Theme.text)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            if (formatFileSize(att.size).length > 0) {
-              Text(formatFileSize(att.size))
-                .fontSize(FontSize.micro)
-                .fontColor(Theme.textMuted)
-            }
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-        }
-        .width('100%')
-        .constraintSize({ maxWidth: '100%' })
-        .padding({ top: Space.sm, bottom: Space.sm })
-      }, (att: MailAttachment) => att.id + '#' + att.name)
+      ForEach(this.detail.attachments, (att: MailAttachment, index: number) => {
+        MailAttachmentRow({
+          att: att,
+          messageId: this.detail.id,
+          demoMode: this.demoMode,
+        })
+      }, (att: MailAttachment, index: number) =>
+        this.detail.id + '|' + att.part + '|' + att.name + '|' + index.toString())
     }
     .width('100%')
     .constraintSize({ maxWidth: '100%' })

@@ -34,6 +34,19 @@ import { CampusDataService } from './CampusDataService';
 import { TsinghuaAuthService } from '../auth/TsinghuaAuthService';
 import { Log } from '../../utils/Logger';
 import { webview } from '@kit.ArkWeb';
+import { util } from '@kit.ArkTS';
+import { stringToUint8Array } from '../../utils/CryptoUtils';
+import {
+  MAIL_ATTACHMENT_MAX_BYTES,
+  MAIL_ATT_ERR_DECODE_FAILED,
+  MAIL_ATT_ERR_EMPTY,
+  MAIL_ATT_ERR_NETWORK_FAILED,
+  MAIL_ATT_ERR_NOT_FOUND,
+  MAIL_ATT_ERR_PART_INVALID,
+  MAIL_ATT_ERR_SESSION_EXPIRED,
+  MAIL_ATT_ERR_TOO_LARGE,
+  isValidMailAttachmentPart,
+} from './MailAttachmentGuard';
 
 // ============================================================
 // 端点与 func 常量（对齐原项目 mail.ts / campusEndpoints.ts / constants.ts）
@@ -100,8 +113,10 @@ export class MailAttachment {
   id: string = '';
   name: string = '';
   size: number = 0;
-  /** Coremail part 标识（附件定位用；本轮仅记录元信息，不用于下载） */
+  /** MIME part 路径（本地 raw RFC822 索引，如 1.6；T08 起用于唯一定位与下载） */
   part: string = '';
+  /** Content-Type 去参数的小写 MIME（如 application/pdf） */
+  mimeType: string = '';
 }
 
 export class MailMessageSummary {
@@ -706,8 +721,11 @@ function splitMimeParts(body: string, boundary: string): string[] {
   return parts;
 }
 
-/** 递归收集原邮件中的附件（Content-Disposition: attachment 或带 filename/name 的部件） */
-function collectAttachments(part: string, out: MailAttachment[], depth: number): void {
+/**
+ * 递归收集原邮件中的附件（Content-Disposition: attachment 或带 filename/name 的部件）。
+ * path 采用与 RN parsePart 相同的 MIME 路径：根为 1，子部件为 `${path}.${i+1}`。
+ */
+function collectAttachments(part: string, out: MailAttachment[], depth: number, path: string): void {
   if (depth > 4) {
     return;
   }
@@ -719,7 +737,7 @@ function collectAttachments(part: string, out: MailAttachment[], depth: number):
   if (ct.toLowerCase().indexOf('multipart/') >= 0 && boundary.length > 0) {
     const subs: string[] = splitMimeParts(body, boundary);
     for (let i: number = 0; i < subs.length; i++) {
-      collectAttachments(subs[i], out, depth + 1);
+      collectAttachments(subs[i], out, depth + 1, path + '.' + String(i + 1));
     }
     return;
   }
@@ -734,17 +752,17 @@ function collectAttachments(part: string, out: MailAttachment[], depth: number):
   }
   const enc: string = headerValue(headers, 'Content-Transfer-Encoding').toLowerCase();
   const att: MailAttachment = new MailAttachment();
+  att.id = path;
+  att.part = path;
   att.name = decodeMimeWords(name);
-  if (att.name.length === 0) {
-    att.name = '附件';
-  }
+  att.mimeType = ct.split(';')[0].trim().toLowerCase();
   att.size = estimateEncodedSize(body, enc);
   out.push(att);
 }
 
 /** 部件正文大小估算（base64 按 3/4 还原；其余按字符数近似） */
-function estimateEncodedSize(body: string, encoding: string): number {
-  if (encoding.indexOf('base64') >= 0) {
+export function estimateEncodedSize(body: string, encoding: string): number {
+  if (encoding.toLowerCase().indexOf('base64') >= 0) {
     const clean: string = body.replace(/[^A-Za-z0-9+/=]/g, '');
     let pad: number = 0;
     if (clean.endsWith('==')) { pad = 2; } else if (clean.endsWith('=')) { pad = 1; }
@@ -811,6 +829,91 @@ function decodeTransfer(body: string, encoding: string): string {
     return decodeQuotedPrintable(body);
   }
   return body;
+}
+
+/** base64 字符串 → 原始字节（二进制安全；非法空白先移除，失败抛稳定错误码） */
+function decodeBase64Bytes(value: string): Uint8Array {
+  const clean: string = value.replace(/\s+/g, '');
+  if (clean.length === 0) {
+    return new Uint8Array(0);
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) {
+    throw new Error(MAIL_ATT_ERR_DECODE_FAILED);
+  }
+  try {
+    const helper: util.Base64Helper = new util.Base64Helper();
+    return helper.decodeSync(clean);
+  } catch (e) {
+    throw new Error(MAIL_ATT_ERR_DECODE_FAILED);
+  }
+}
+
+/** quoted-printable → 原始字节（软换行 + =XX 字节；不经过 UTF-8 文本解码） */
+function decodeQuotedPrintableBytes(text: string): Uint8Array {
+  const cleaned: string = text.replace(/=\r?\n/g, '');
+  const bytes: number[] = [];
+  let i: number = 0;
+  while (i < cleaned.length) {
+    const c: string = cleaned.charAt(i);
+    if (c === '=' && i + 2 < cleaned.length) {
+      const hex: string = cleaned.substring(i + 1, i + 3);
+      if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
+        bytes.push(parseInt(hex, 16));
+        i += 3;
+        continue;
+      }
+    }
+    const code: number = cleaned.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes.push(code);
+    } else {
+      const encoded: Uint8Array = stringToUint8Array(c);
+      for (let j: number = 0; j < encoded.length; j++) {
+        bytes.push(encoded[j]);
+      }
+    }
+    i++;
+  }
+  return new Uint8Array(bytes);
+}
+
+/** Content-Transfer-Encoding → 原始字节（base64 / quoted-printable / 7bit/8bit/binary） */
+export function decodeAttachmentBodyBytes(body: string, encoding: string): Uint8Array {
+  const enc: string = encoding.toLowerCase();
+  if (enc.indexOf('base64') >= 0) {
+    return decodeBase64Bytes(body);
+  }
+  if (enc.indexOf('quoted-printable') >= 0) {
+    return decodeQuotedPrintableBytes(body);
+  }
+  return stringToUint8Array(body);
+}
+
+/**
+ * 按本地 MIME 路径查找原始部件（返回含 headers+body 的整段）。
+ * 与 collectAttachments 共用根 1 / 子 `.i+1` 编号，保证 att.part 能直接用于下载定位。
+ */
+function findMimePartByPath(part: string, path: string, target: string, depth: number): string | undefined {
+  if (depth > 10) {
+    return undefined;
+  }
+  if (path === target) {
+    return part;
+  }
+  const hb: string[] = splitHeadersBody(part);
+  const ct: string = headerValue(hb[0], 'Content-Type');
+  const boundary: string = headerParam(ct, 'boundary');
+  if (ct.toLowerCase().indexOf('multipart/') < 0 || boundary.length === 0) {
+    return undefined;
+  }
+  const subs: string[] = splitMimeParts(hb[1], boundary);
+  for (let i: number = 0; i < subs.length; i++) {
+    const found: string | undefined = findMimePartByPath(subs[i], path + '.' + String(i + 1), target, depth + 1);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -897,6 +1000,38 @@ function isCoremailErrorText(text: string): boolean {
     } catch (e) {
       return false;
     }
+  }
+  return false;
+}
+
+/** 是否为可自愈的会话失效响应（只识别 Coremail JSON 错误码） */
+function isCoremailSessionErrorText(text: string): boolean {
+  const t: string = text.replace(/^\s+/, '');
+  if (!t.startsWith('{')) {
+    return false;
+  }
+  try {
+    const p: Record<string, Object> = JSON.parse(t) as Record<string, Object>;
+    const code: string = strCoalesce([p['code']]);
+    return code === 'FA_INVALID_SESSION' || code === 'FA_SECURITY';
+  } catch (e) {
+    return false;
+  }
+}
+
+/** 远端返回 HTML 登录页/错误页（而不是 MIME 原文）时拒绝保存为附件 */
+function looksLikeHtmlPage(text: string): boolean {
+  const t: string = text.replace(/^\s+/, '').toLowerCase();
+  if (t.startsWith('<!doctype html') || t.startsWith('<html')) {
+    return true;
+  }
+  // 没有任何 "Header: value" 行时再在前 1.5K 字节扫描 HTML 标记，避免误伤带 HTML 正文的正常邮件
+  const hb: string[] = splitHeadersBody(text);
+  const looksLikeHeaderBlock: boolean = /^[A-Za-z0-9-]+:/m.test(hb[0]);
+  if (!looksLikeHeaderBlock) {
+    const head: string = t.substring(0, 1500);
+    return head.indexOf('<!doctype html') >= 0 || head.indexOf('<html') >= 0
+      || head.indexOf('<head') >= 0 || head.indexOf('<body') >= 0 || head.indexOf('<script') >= 0;
   }
   return false;
 }
@@ -1590,7 +1725,7 @@ export class MailService {
     }
     const attachments: MailAttachment[] = [];
     if (rawMail.length > 0) {
-      collectAttachments(rawMail, attachments, 0);
+      collectAttachments(rawMail, attachments, 0, '1');
     }
     detail.attachments = attachments;
     detail.hasAttachment = attachments.length > 0;
@@ -1603,6 +1738,84 @@ export class MailService {
       throw new Error('邮件详情读取失败，请稍后重试');
     }
     return detail;
+  }
+
+  /**
+   * 下载附件原始字节（T08）：
+   * - 只接受本邮件 raw MIME 路径 part；不接受附件自带 URL，不改变邮件已读/写状态；
+   * - 重取 raw RFC822（只读请求）；响应为 Coremail 会话失效错误时清缓存重试最多 1 次；
+   * - 按与 collectAttachments 相同的 MIME 路径定位叶部件并解码为原始字节；
+   * - 空内容/登录 HTML/错误 JSON/缺失 part/超 30MiB/解码失败抛稳定错误码（不硬编码中文）。
+   */
+  async downloadAttachment(messageId: string, part: string): Promise<Uint8Array> {
+    if (messageId.trim().length === 0) {
+      throw new Error(MAIL_ATT_ERR_NOT_FOUND);
+    }
+    if (!isValidMailAttachmentPart(part)) {
+      throw new Error(MAIL_ATT_ERR_PART_INVALID);
+    }
+    let rawMail: string | undefined = undefined;
+    let lastErrorCode: string = MAIL_ATT_ERR_NETWORK_FAILED;
+    for (let attempt: number = 0; attempt < 2 && rawMail === undefined; attempt++) {
+      if (attempt > 0) {
+        this.session = undefined;
+      }
+      const resp: RawReadResponse | undefined = await this.fetchMessageData(messageId, '');
+      if (resp === undefined) {
+        lastErrorCode = MAIL_ATT_ERR_NETWORK_FAILED;
+        continue;
+      }
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        lastErrorCode = MAIL_ATT_ERR_NETWORK_FAILED;
+        continue;
+      }
+      if (resp.text.length === 0) {
+        lastErrorCode = MAIL_ATT_ERR_EMPTY;
+        continue;
+      }
+      if (isCoremailSessionErrorText(resp.text)) {
+        lastErrorCode = MAIL_ATT_ERR_SESSION_EXPIRED;
+        continue;
+      }
+      if (looksLikeHtmlPage(resp.text)) {
+        lastErrorCode = MAIL_ATT_ERR_SESSION_EXPIRED;
+        continue;
+      }
+      if (isCoremailErrorText(resp.text)) {
+        throw new Error(MAIL_ATT_ERR_NETWORK_FAILED);
+      }
+      rawMail = resp.text;
+    }
+    if (rawMail === undefined) {
+      throw new Error(lastErrorCode);
+    }
+    if (looksLikeHtmlPage(rawMail)) {
+      throw new Error(MAIL_ATT_ERR_SESSION_EXPIRED);
+    }
+    const rawPart: string | undefined = findMimePartByPath(rawMail, '1', part, 0);
+    if (rawPart === undefined) {
+      throw new Error(MAIL_ATT_ERR_NOT_FOUND);
+    }
+    const hb: string[] = splitHeadersBody(rawPart);
+    const headers: string = hb[0];
+    const body: string = hb[1];
+    if (headerValue(headers, 'Content-Type').toLowerCase().indexOf('multipart/') >= 0) {
+      throw new Error(MAIL_ATT_ERR_NOT_FOUND);
+    }
+    const enc: string = headerValue(headers, 'Content-Transfer-Encoding').toLowerCase();
+    if (estimateEncodedSize(body, enc) > MAIL_ATTACHMENT_MAX_BYTES) {
+      throw new Error(MAIL_ATT_ERR_TOO_LARGE);
+    }
+    const bytes: Uint8Array = decodeAttachmentBodyBytes(body, enc);
+    if (bytes.length === 0) {
+      throw new Error(MAIL_ATT_ERR_EMPTY);
+    }
+    if (bytes.length > MAIL_ATTACHMENT_MAX_BYTES) {
+      throw new Error(MAIL_ATT_ERR_TOO_LARGE);
+    }
+    Log.i('CampusMail', 'ATT_DOWNLOAD part=%{public}s depth=%{public}d bytes=%{public}d',
+      part, part.split('.').length, bytes.length);
+    return bytes;
   }
 
   /** JSON 端点原始响应（不做 JSON 解析/错误抛出，供读信正文等非 JSON 响应使用） */

@@ -968,6 +968,33 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
   'mail.detail.folder': { zh: '文件夹', en: 'Folder' },
   'mail.detail.emptyBody': { zh: '暂无正文', en: 'No body' },
   'mail.detail.attachments': { zh: '附件（{n}）', en: 'Attachments ({n})' },
+  // ── 邮件附件（mail.attachment.*，MailDetailView 附件行 / T08）──
+  'mail.attachment.download': { zh: '下载', en: 'Download' },
+  'mail.attachment.downloading': { zh: '下载中…', en: 'Downloading…' },
+  'mail.attachment.open': { zh: '打开', en: 'Open' },
+  'mail.attachment.retry': { zh: '重试', en: 'Retry' },
+  'mail.attachment.downloaded': { zh: '已下载', en: 'Downloaded' },
+  'mail.attachment.unnamed': { zh: '附件', en: 'Attachment' },
+  'mail.attachment.demoUnavailable': {
+    zh: '演示模式不可用',
+    en: 'Not available in demo mode'
+  },
+  'mail.attachment.downloadFailed': { zh: '下载失败，请重试', en: 'Download failed. Please retry' },
+  'mail.attachment.openFailed': { zh: '无法打开该附件', en: 'Could not open this attachment' },
+  'mail.attachment.error.partInvalid': { zh: '附件标识无效', en: 'Invalid attachment reference' },
+  'mail.attachment.error.notFound': { zh: '未找到该附件', en: 'Attachment not found' },
+  'mail.attachment.error.empty': { zh: '附件内容为空', en: 'Attachment is empty' },
+  'mail.attachment.error.tooLarge': { zh: '附件过大，暂不支持下载', en: 'Attachment too large to download' },
+  'mail.attachment.error.decodeFailed': { zh: '附件解码失败', en: 'Could not decode attachment' },
+  'mail.attachment.error.sessionExpired': {
+    zh: '邮箱会话已失效，请重试',
+    en: 'Mail session expired. Please retry'
+  },
+  'mail.attachment.error.networkFailed': {
+    zh: '网络异常，附件下载失败',
+    en: 'Network error. Attachment download failed'
+  },
+  'mail.attachment.error.writeFailed': { zh: '保存附件失败', en: 'Could not save attachment' },
 
   // ── 校园网络（campus.network.*，NetworkPage）──
   'campus.network.pageTitle': { zh: '校园网络', en: 'Campus network' },
