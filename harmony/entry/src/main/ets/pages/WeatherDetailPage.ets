@@ -25,6 +25,41 @@ import {
 
 const TAG: string = 'WeatherDetail';
 
+/** 出行指标卡（@Component + @Prop：刷新后指标数值随之更新） */
+@Component
+struct WeatherMetricCard {
+  @Prop metricLabel: string = '';
+  @Prop metricValue: string = '';
+  @Prop metricDetail: string = '';
+
+  build() {
+    Column({ space: 4 }) {
+      Text(this.metricLabel)
+        .fontSize(FontSize.micro)
+        .fontColor(Theme.textMuted)
+      Text(this.metricValue)
+        .fontSize(24)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Theme.text)
+        .maxLines(1)
+      if (this.metricDetail.length > 0) {
+        Text(this.metricDetail)
+          .fontSize(FontSize.micro)
+          .fontColor(Theme.textSecondary)
+          .maxLines(1)
+      }
+    }
+    .layoutWeight(1)
+    .constraintSize({ minHeight: 96 })
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.Center)
+    .padding(Space.md)
+    .borderRadius(Radius.md)
+    .backgroundColor(Theme.surface)
+    .border({ width: 1, color: Theme.borderSubtle })
+  }
+}
+
 @Component
 export struct WeatherDetailPage {
   onBack: () => void = () => {};
@@ -39,7 +74,9 @@ export struct WeatherDetailPage {
   @State hasData: boolean = false;
   @State loading: boolean = false;
   @State errorText: string = '';
-  private isReal: boolean = false;
+  @State isReal: boolean = false;
+  /** 演示模式切换信号：设置页开关切换后即时刷新模式（Tab 常驻页不重建） */
+  @StorageLink('demoModeTick') @Watch('onDemoModeChange') demoModeTick: number = 0;
   private requestSeq: number = 0;
   /** 数据版本：自增后拼入 ForEach 键，确保刷新后列表项（时间为同一天/小时）重新渲染 */
   private dataVersion: number = 0;
@@ -57,6 +94,27 @@ export struct WeatherDetailPage {
     if (this.isReal) {
       this.load(false);
     } else {
+      this.applyDetail(buildDemoWeatherDetail());
+    }
+  }
+
+  /** 演示模式开关变化：即时切换真实/演示数据（演示零请求；丢弃在途旧响应） */
+  private onDemoModeChange(): void {
+    const real: boolean = AuthManager.isLoggedIn() && !StateManager.isDemoMode();
+    if (this.isReal === real) {
+      return;
+    }
+    this.isReal = real;
+    this.requestSeq++;
+    this.loading = false;
+    this.errorText = '';
+    if (real) {
+      // 退出演示：丢弃演示快照后重新拉取真实天气（失败显示可重试错误态）
+      this.hasData = false;
+      this.dataVersion++;
+      this.load(true);
+    } else {
+      // 进入演示：立即切内置示例并零网络请求
       this.applyDetail(buildDemoWeatherDetail());
     }
   }
@@ -189,9 +247,12 @@ export struct WeatherDetailPage {
   }
 
   private footerText(): string {
-    return this.trp('weather.footer', {
-      'n': this.roundText(this.detail.dailyPrecipProbabilityMax, '%')
-    });
+    const probability: number = this.detail.dailyPrecipProbabilityMax;
+    if (Number.isNaN(probability)) {
+      // 词典模板自带 %，缺失时不展示 "--%"
+      return this.tr('weather.footerNoData');
+    }
+    return this.trp('weather.footer', { 'n': String(Math.round(probability)) });
   }
 
   // ── 构建块 ──
@@ -265,7 +326,7 @@ export struct WeatherDetailPage {
             Text(this.tr(key))
               .fontSize(FontSize.micro)
               .fontColor(Theme.textSecondary)
-          }, (key: string) => key)
+          }, (key: string) => this.locale + '|' + key)
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)
@@ -320,7 +381,7 @@ export struct WeatherDetailPage {
           ForEach(this.hourly, (item: WeatherHourPoint, index: number) => {
             this.HourlyTile(item, index)
           }, (item: WeatherHourPoint, index: number) =>
-            this.dataVersion.toString() + '|' + item.time + '|' + index.toString())
+            this.locale + '|' + this.dataVersion.toString() + '|' + item.time + '|' + index.toString())
         }
       }
       .scrollable(ScrollDirection.Horizontal)
@@ -384,7 +445,7 @@ export struct WeatherDetailPage {
             }
           }
         }, (item: WeatherDayPoint, index: number) =>
-          this.dataVersion.toString() + '|' + item.date + '|' + index.toString())
+          this.locale + '|' + this.dataVersion.toString() + '|' + item.date + '|' + index.toString())
       }
       .width('100%')
       .borderRadius(Radius.lg)
@@ -396,34 +457,6 @@ export struct WeatherDetailPage {
   }
 
   @Builder
-  MetricCard(label: string, value: string, detail: string) {
-    Column({ space: 4 }) {
-      Text(label)
-        .fontSize(FontSize.micro)
-        .fontColor(Theme.textMuted)
-      Text(value)
-        .fontSize(24)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(Theme.text)
-        .maxLines(1)
-      if (detail.length > 0) {
-        Text(detail)
-          .fontSize(FontSize.micro)
-          .fontColor(Theme.textSecondary)
-          .maxLines(1)
-      }
-    }
-    .layoutWeight(1)
-    .constraintSize({ minHeight: 96 })
-    .alignItems(HorizontalAlign.Start)
-    .justifyContent(FlexAlign.Center)
-    .padding(Space.md)
-    .borderRadius(Radius.md)
-    .backgroundColor(Theme.surface)
-    .border({ width: 1, color: Theme.borderSubtle })
-  }
-
-  @Builder
   MetricsSection() {
     Column({ space: Space.sm }) {
       Text(this.tr('weather.metrics'))
@@ -432,13 +465,29 @@ export struct WeatherDetailPage {
         .fontColor(Theme.textSecondary)
         .width('100%')
       Row({ space: Space.sm }) {
-        this.MetricCard(this.tr('weather.uv'), this.roundText(this.detail.uvIndex, ''), this.uvDetail())
-        this.MetricCard(this.tr('weather.humidity'), this.roundText(this.detail.humidity, '%'), '')
+        WeatherMetricCard({
+          metricLabel: this.tr('weather.uv'),
+          metricValue: this.roundText(this.detail.uvIndex, ''),
+          metricDetail: this.uvDetail(),
+        })
+        WeatherMetricCard({
+          metricLabel: this.tr('weather.humidity'),
+          metricValue: this.roundText(this.detail.humidity, '%'),
+          metricDetail: '',
+        })
       }
       .width('100%')
       Row({ space: Space.sm }) {
-        this.MetricCard(this.tr('weather.feelsLike'), this.roundText(this.detail.apparent, '°'), '')
-        this.MetricCard(this.tr('weather.wind'), this.roundText(this.detail.windSpeed, ''), 'km/h')
+        WeatherMetricCard({
+          metricLabel: this.tr('weather.feelsLike'),
+          metricValue: this.roundText(this.detail.apparent, '°'),
+          metricDetail: '',
+        })
+        WeatherMetricCard({
+          metricLabel: this.tr('weather.wind'),
+          metricValue: this.roundText(this.detail.windSpeed, ''),
+          metricDetail: 'km/h',
+        })
       }
       .width('100%')
     }

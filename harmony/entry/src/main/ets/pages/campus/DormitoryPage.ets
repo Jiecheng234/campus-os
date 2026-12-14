@@ -54,6 +54,31 @@ function getMockRecords(): string[][] {
   ];
 }
 
+/**
+ * 房间信息行：@Component + @Prop（演示/真实切换或刷新时文本随之更新；
+ * @Builder 按值传参在状态切换时不会刷新内部文本）。
+ */
+@Component
+struct DormitoryInfoRow {
+  @Prop rowLabel: string = '';
+  @Prop rowValue: string = '';
+
+  build() {
+    Row() {
+      Text(this.rowLabel)
+        .fontSize(14)
+        .fontColor(Theme.textSecondary)
+        .layoutWeight(1)
+      Text(this.rowValue.length > 0 ? this.rowValue : '—')
+        .fontSize(14)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Theme.text)
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+  }
+}
+
 @Component
 export struct DormitoryPage {
   onBack: () => void = () => {};
@@ -80,9 +105,14 @@ export struct DormitoryPage {
   @State records: string[][] = [];
   @State loading: boolean = false;
   @State errorText: string = '';
-  private isReal: boolean = false;
+  @State isReal: boolean = false;
+  /** 演示模式切换信号：设置页开关切换后即时刷新模式（Tab 常驻页不重建） */
+  @StorageLink('demoModeTick') @Watch('onDemoModeChange') demoModeTick: number = 0;
+  /** 电费加载请求序号：演示切换时作废在途真实响应，避免回填 mock 之上 */
+  private requestSeq: number = 0;
 
   aboutToAppear(): void {
+    this.disposed = false;
     this.isReal = AuthManager.isLoggedIn() && !StateManager.isDemoMode();
     if (this.isReal) {
       this.load();
@@ -94,6 +124,25 @@ export struct DormitoryPage {
   aboutToDisappear(): void {
     this.disposed = true;
     BackDispatcher.remove(this.healthBackHandler);
+  }
+
+  /** 演示模式开关变化：进入演示即时切 mock/关健康 WebView（零请求），退出演示重载真实电费 */
+  private onDemoModeChange(): void {
+    const real: boolean = AuthManager.isLoggedIn() && !StateManager.isDemoMode();
+    if (this.isReal === real) {
+      return;
+    }
+    this.isReal = real;
+    if (!real) {
+      // 作废在途真实加载 + 关闭/取消健康入口（确保演示模式下不打开 WebView、不发请求）
+      this.requestSeq++;
+      this.loading = false;
+      this.healthOpening = false;
+      this.showHealthWeb = false;
+      this.applyMock();
+    } else {
+      this.load();
+    }
   }
 
   /** 健康打卡/报修 WebView 打开时注册系统返回处理器（优先关 WebView，不直接退出宿舍页） */
@@ -108,6 +157,7 @@ export struct DormitoryPage {
   /** 健康打卡/报修入口：演示模式零请求拦截；真实模式先建立宿舍健康子系统会话再打开 WebView */
   private openHealthEntry(): void {
     if (!this.isReal) {
+      Log.i('Dormitory', 'HEALTH_DEMO_BLOCKED');
       this.getUIContext().getPromptAction().showToast({
         message: this.tr('campus.dormitory.healthDemo'),
         duration: 2000,
@@ -125,13 +175,14 @@ export struct DormitoryPage {
     try {
       const service: CampusDataService = SessionManager.getCampusDataService();
       await service.ensureDormHealthWebSession();
-      if (this.disposed) {
+      // 页面已销毁或等待期间已切到演示模式：作废本次会话准备，绝不打开 WebView
+      if (this.disposed || !this.isReal) {
         return;
       }
       this.healthOpening = false;
       this.showHealthWeb = true;
     } catch (e) {
-      if (this.disposed) {
+      if (this.disposed || !this.isReal) {
         return;
       }
       this.healthOpening = false;
@@ -147,7 +198,7 @@ export struct DormitoryPage {
         secondaryButton: {
           value: this.tr('campus.dormitory.healthContinue'),
           action: (): void => {
-            if (!this.disposed) {
+            if (!this.disposed && this.isReal) {
               this.showHealthWeb = true;
             }
           },
@@ -175,26 +226,49 @@ export struct DormitoryPage {
     }
     this.loading = true;
     this.errorText = '';
+    const requestId: number = ++this.requestSeq;
     try {
       // 余额是核心，单独 await；房间信息与记录失败不阻塞（对齐原项目 allSettled 语义）
       const service: CampusDataService = SessionManager.getCampusDataService();
       const balance: EleRemainder = await service.getEleRemainder();
+      if (requestId !== this.requestSeq) {
+        return;
+      }
       this.remainderText = String(balance.remainder);
       this.updateTimeText = balance.updateTime;
       try {
-        this.room = await service.getEleRoomInfo();
+        const roomInfo: EleRoomInfo = await service.getEleRoomInfo();
+        if (requestId === this.requestSeq) {
+          this.room = roomInfo;
+        }
       } catch (e) {
-        this.room = new EleRoomInfo();
+        if (requestId === this.requestSeq) {
+          this.room = new EleRoomInfo();
+        }
+      }
+      // 切演示后不再发起缴费记录请求（严格零请求）
+      if (requestId !== this.requestSeq) {
+        return;
       }
       try {
-        this.records = await service.getElePayRecords();
+        const rows: string[][] = await service.getElePayRecords();
+        if (requestId === this.requestSeq) {
+          this.records = rows;
+        }
       } catch (e) {
-        this.records = [];
+        if (requestId === this.requestSeq) {
+          this.records = [];
+        }
       }
     } catch (e) {
-      this.errorText = e instanceof Error ? e.message : String(e);
+      if (requestId === this.requestSeq) {
+        this.errorText = e instanceof Error ? e.message : String(e);
+      }
+    } finally {
+      if (requestId === this.requestSeq) {
+        this.loading = false;
+      }
     }
-    this.loading = false;
   }
 
   private refresh(): void {
@@ -260,21 +334,6 @@ export struct DormitoryPage {
       .fontColor(Theme.textSecondary)
       .width('100%')
       .padding({ left: 16, right: 16, top: 16, bottom: 8 })
-  }
-
-  @Builder InfoRow(label: string, value: string) {
-    Row() {
-      Text(label)
-        .fontSize(14)
-        .fontColor(Theme.textSecondary)
-        .layoutWeight(1)
-      Text(value.length > 0 ? value : '—')
-        .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Theme.text)
-    }
-    .width('100%')
-    .padding({ left: 16, right: 16, top: 10, bottom: 10 })
   }
 
   build() {
@@ -383,13 +442,13 @@ export struct DormitoryPage {
             this.room.room.length > 0 || this.room.studentId.length > 0) {
             this.SectionTitle(this.tr('campus.dormitory.roomInfo'))
             Column() {
-              this.InfoRow(this.tr('campus.dormitory.owner'), this.room.userName)
+              DormitoryInfoRow({ rowLabel: this.tr('campus.dormitory.owner'), rowValue: this.room.userName })
               Divider().color(Theme.divider).margin({ left: 16 })
-              this.InfoRow(this.tr('campus.dormitory.building'), this.room.building)
+              DormitoryInfoRow({ rowLabel: this.tr('campus.dormitory.building'), rowValue: this.room.building })
               Divider().color(Theme.divider).margin({ left: 16 })
-              this.InfoRow(this.tr('campus.dormitory.room'), this.room.room)
+              DormitoryInfoRow({ rowLabel: this.tr('campus.dormitory.room'), rowValue: this.room.room })
               Divider().color(Theme.divider).margin({ left: 16 })
-              this.InfoRow(this.tr('campus.dormitory.studentId'), this.room.studentId)
+              DormitoryInfoRow({ rowLabel: this.tr('campus.dormitory.studentId'), rowValue: this.room.studentId })
             }
             .width('100%')
             .constraintSize({ maxWidth: '100%' })

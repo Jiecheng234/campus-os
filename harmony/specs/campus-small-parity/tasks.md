@@ -113,8 +113,8 @@
 
 **Purpose**: Build, deploy, and (optionally) UI-verify the implemented feature
 
-- [ ] T021 Build project and fix any compilation errors (invoke `devecocli build`; iterate fix → build until success)
-- [ ] T022 Deploy application to device/emulator (invoke `devecocli run --skip-build`)
+- [X] T021 Build project and fix any compilation errors (invoke `devecocli build`; iterate fix → build until success)
+- [X] T022 Deploy application to device/emulator (invoke `devecocli run --skip-build`)
 
 ---
 

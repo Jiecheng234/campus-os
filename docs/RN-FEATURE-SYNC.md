@@ -1,8 +1,8 @@
 # RN → HarmonyOS 功能同步进度
 
 - **RN 基线**：v2.1.1（`src/` + `android/`），上游 `a2dbb9f`（2026-07-11）后冻结。
-- **Harmony 代码基线**：`11af855` + 当前工作区未提交改动；25 个 feature，任务 **580 / 582**（campus-small-parity/T07：天气详情页、本科/研究生成绩切换、宿舍健康打卡/报修入口实现完成（T001–T020），Phase 7 构建/部署验证待独立验证会话；auth-2fa-trust-recovery 评审返修 T046–T060：警告跨阶段累积、稳定错误码、2FA 验证失败停留视图、日志脱敏、自动登录警告、saveFinger 去重、2FA 返回登录、2FA 重挂载错误码恢复与状态清理收尾；T03 选课/退课真实增删待开放时段）。
-- **最后更新**：2026-12-14（campus-small-parity/T07：天气详情页（当前/逐小时/逐日/出行指标，演示零请求）、成绩本科/研究生切换（fetchGrades(graduate)，GPA 口径不变）、宿舍健康打卡/报修 WebView 入口（id-roam + learn/id/webvpn Cookie）；arkts_check 0 error + build 成功，正式验证待 spec-verify 会话；2026-11-08 auth-2fa-trust-recovery：2FA 信任登记门控与失败降级、roam/learn 二轮 2FA 续链、2FA 判定收紧为中文标记；评审返修 T046–T054：警告累积不丢、稳定错误码+i18n、2FA 失败停留视图、日志脱敏；二次评审 T055–T060：自动登录警告、错误码持久化、saveFinger 去重、2FA 返回登录、剩余日志脱敏、2FA 重挂载错误码恢复与状态清理收尾）
+- **Harmony 代码基线**：`11af855` + 当前工作区未提交改动；25 个 feature，任务 **582 / 582**（campus-small-parity/T07：天气详情页、本科/研究生成绩切换、宿舍健康打卡/报修入口已完成并通过 Mate 80 Pro Max 模拟器实测（T001–T022）；auth-2fa-trust-recovery 评审返修 T046–T060：警告跨阶段累积、稳定错误码、2FA 验证失败停留视图、日志脱敏、自动登录警告、saveFinger 去重、2FA 返回登录、2FA 重挂载错误码恢复与状态清理收尾；T03 选课/退课真实增删待开放时段）。
+- **最后更新**：2026-12-14（campus-small-parity/T07 模拟器验收通过：T021–T022 完成，arkts_check 0 error + build 成功 + check lint 0 Error；Mate 80 Pro Max 模拟器实测——天气详情真实模式四区块完整/刷新/页脚单 `%`、演示零请求，成绩本科真实 67 门 GPA 3.27、研究生无权限失败态/重试、切回本科重漫游恢复、演示双学段 mock，宿舍健康真实模式 id-roam + WebView 官方页打开成功、演示切换后 `HEALTH_DEMO_BLOCKED` 零请求不打开 WebView；并含此前模拟器实测修复：`demoModeTick` 即时切换、`invalidateSubsystemRoamFlags`、`DetailHeader` 等宽 72 单行刷新；3.2 节三行状态升级 ✅；此前的 auth-2fa-trust-recovery 修复记录见变更历史）
 
 > 本文件记录**功能层**同步进度；SDD 任务层进度见 `harmony/specs/INDEX.md`，
 > 上游仓库同步见 `docs/UPSTREAM-SYNC.md`，实现细节与已知限制见 `harmony/DEVELOPMENT.md`。
@@ -65,7 +65,7 @@
 | 功能 | RN 基线 | Harmony 现状 | 状态 |
 |---|---|---|---|
 | 首页工作台 | 今日课、DDL、未读、天气、同步、AI 建议 | 同结构；`HomePage` + `CampusDataService` + `WeatherService` | ✅ |
-| 天气详情 | 独立 `WeatherDetail` 页 | `WeatherDetailPage`（当前天气卡 / 12 项逐小时 / 3 天逐日 / 2×2 出行指标 / 刷新与失败重试）+ 首页天气副标题「详情」入口；服务层 `WeatherService.fetchWeatherDetail`（Open-Meteo 3 天、独立 30 分钟缓存，条件/建议返回 i18n 键）；演示模式首页与详情均内置示例零请求（实现完成，arkts_check + build 通过；正式 UI 验证待 spec-verify 会话） | 🟡 |
+| 天气详情 | 独立 `WeatherDetail` 页 | `WeatherDetailPage`（当前天气卡 / 12 项逐小时 / 3 天逐日 / 2×2 出行指标 / 刷新与失败重试）+ 首页天气副标题「详情」入口；服务层 `WeatherService.fetchWeatherDetail`（Open-Meteo 3 天、独立 30 分钟缓存，条件/建议返回 i18n 键）；演示模式首页与详情均内置示例零请求；Mate 80 Pro Max 模拟器实测（真实模式四区块完整、手动刷新可用、页脚单 `%`、返回回到首页；演示模式零请求） | ✅ |
 | 课程列表 | 课程/教师/课号 | `LearningPage` 真实列表 | ✅ |
 | 课程详情聚合 | 课程下作业/通知/资料 | `CourseDetailPage` 三分组 + 按课程补拉 + 嵌套下钻；真实会话走查 6 作业/2 通知/15 资料 | ✅ |
 | 作业列表/详情 | 状态、截止、详情、附件 | 列表 + 详情拉取；作业标签按「未提交 + 手动 DDL」合并；附件下载未接 | 🟡 |
@@ -84,7 +84,7 @@
 | 新闻列表/搜索/详情 | 7 频道、搜索、分页、HTML 详情 | `NewsPage` 真实列表/详情 | ✅ |
 | 新闻收藏/订阅 | 服务层实现，UI 未调用 | 未实现 | ➖ |
 | 空教室查询 | 教学楼/周次/节次占用 | `ClassroomPage` 真实查询 | ✅ |
-| 成绩/GPA | 本科/研究生切换、学期分组 | 本科/研究生分段切换；`CampusDataService.fetchGrades(graduate)` 分学段漫游 yyfwid/URL/列位（本科 3/5/7/9/11，研究生 3/5/9/11/13），GPA 口径不变（P/F 不计学分绩、allCredit 计入）；演示模式双学段本地示例零请求（实现完成，arkts_check + build 通过；正式 UI 验证待 spec-verify 会话） | 🟡 |
+| 成绩/GPA | 本科/研究生切换、学期分组 | 本科/研究生分段切换；`CampusDataService.fetchGrades(graduate)` 分学段漫游 yyfwid/URL/列位（本科 3/5/7/9/11，研究生 3/5/9/11/13），GPA 口径不变（P/F 不计学分绩、allCredit 计入）；演示模式双学段本地示例零请求；Mate 80 Pro Max 模拟器实测：本科真实 67 门 / GPA 3.27，切研究生无权限（服务端「您无权限访问」）显示可读失败态并可重试，切回本科经重漫游恢复 67 门 / GPA 3.27；演示两学段 mock GPA 3.63 / 3.71（P/F 显示 N/A、不计入 GPA）；真实研究生账号取数待有权限会话 | ✅ |
 | 体测 | 汇总/单项/参考分 | 真实接口；上游 JSONP 缺陷待复验 | ✅ |
 | 电费查询 | 余额/房间/记录 | `DormitoryPage` 真实查询 | ✅ |
 | 电费充值 | 支付宝 payCode + 网页兜底 | 明确不迁移，按钮仅提示 | ⛔ |
@@ -99,7 +99,7 @@
 | 清华邮箱核心 | Android 原生 IMAP/SMTP | Coremail HTTP：列表/搜索/读信/已读/删除/移动/发送 | ✅ |
 | 邮件附件下载 | 原生 IMAP 下载到 cacheDir | 仅展示附件元信息 | 🟡 |
 | 邮件附件发送 | 未接系统文件选择器 | 未实现 | ➖ |
-| 健康打卡/报修入口 | WebView 入口 | `DormitoryPage` 电费视图新增「健康打卡 / 报修」入口：真实模式先 `ensureDormHealthWebSession`（id-roam `0a993…/0`）再经 `WebViewerPage`（`includeWebvpnCookies` 同步 learn/id/webvpn 三域 Cookie）打开官方宿舍服务系统 URL；激活失败可取消/继续进入；演示模式零请求（实现完成，arkts_check + build 通过；正式 UI 验证待 spec-verify 会话） | 🟡 |
+| 健康打卡/报修入口 | WebView 入口 | `DormitoryPage` 电费视图新增「健康打卡 / 报修」入口：真实模式先 `ensureDormHealthWebSession`（id-roam `0a993…/0`）再经 `WebViewerPage`（`includeWebvpnCookies` 同步 learn/id/webvpn 三域 Cookie）打开官方宿舍服务系统 URL；激活失败可取消/继续进入（代码评审，未模拟上游失败）；演示模式零请求；Mate 80 Pro Max 模拟器实测：真实模式 `DORM_HEALTH_SESSION ok` 后打开官方「宿舍服务系统」页、系统返回关闭 WebView 回宿舍页；演示开关即时生效后点击仅 toast（`HEALTH_DEMO_BLOCKED`，零请求、不打开 WebView） | ✅ |
 | 培养方案 | 服务层占位，返回 0/空数组 | mock 页且入口隐藏 | ➖ |
 | 课程评估 | README 明确未完整接入 | 未实现；Phase 0 决策：本轮不做 | ➖ |
 | 选课/退课 | AI 工具提供（无独立页面） | 服务层完成（T03 `CourseRegService`：学期 / 已选课程 / 课余量搜索 / 选课 / 退课，写操作 POST 仅一次 + 三态结果判定）；AI 工具待 T14 注册；真实增删待选课开放时段，按受控步骤验证（选课 → 回查已选 → 退课 → 再回查） | 🟡 |
@@ -158,9 +158,9 @@
 1. ~~**学习详情深链**~~：已完成（learning-detail，2026-10-28）：课程聚合/通知正文/资料预览下载/手动 DDL 持久化；演示链路与真实会话走查（课程/通知/PDF 预览/下载/DDL）通过。
 2. **邮件附件下载**：详情页已有附件元信息，补下载/保存/打开。
 3. **个人日程 UI**：日程页新增/编辑/删除，展示 AI 写入的个人事件。
-4. ~~**成绩研究生切换**~~：实现完成（campus-small-parity/T07，2026-12-14）：`fetchGrades(graduate)` + 分学段 yyfwid/URL/列位 + `GradesPage` 本科/研究生切换（演示双学段 mock）；arkts_check + build 通过，正式 UI 验证待 spec-verify 会话。
-5. ~~**天气详情页**~~：实现完成（campus-small-parity/T07，2026-12-14）：`WeatherDetailPage` + `WeatherService.fetchWeatherDetail` + 首页副标题入口；arkts_check + build 通过，正式 UI 验证待 spec-verify 会话。
-6. ~~**健康打卡/报修入口**~~：实现完成（campus-small-parity/T07，2026-12-14）：宿舍页入口卡片 + 健康子系统 id-roam + 三域 Cookie WebView；arkts_check + build 通过，正式 UI 验证待 spec-verify 会话。
+4. ~~**成绩研究生切换**~~：已完成（campus-small-parity/T07，2026-12-14）：`fetchGrades(graduate)` + 分学段 yyfwid/URL/列位 + `GradesPage` 本科/研究生切换（演示双学段 mock）；arkts_check + build 通过，Mate 80 Pro Max 模拟器实测通过（本科真实加载、研究生失败态/重试、切回恢复、演示双学段）。
+5. ~~**天气详情页**~~：已完成（campus-small-parity/T07，2026-12-14）：`WeatherDetailPage` + `WeatherService.fetchWeatherDetail` + 首页副标题入口；arkts_check + build 通过，Mate 80 Pro Max 模拟器实测通过（真实/演示模式、刷新与返回）。
+6. ~~**健康打卡/报修入口**~~：已完成（campus-small-parity/T07，2026-12-14）：宿舍页入口卡片 + 健康子系统 id-roam + 三域 Cookie WebView；arkts_check + build 通过，Mate 80 Pro Max 模拟器实测通过（真实页打开、演示拦截、返回）。
 
 ### P2：平台与 AI 治理
 
@@ -230,7 +230,7 @@
 
 1. ~~学习详情深链：课程聚合、通知正文、资料下载/预览、手动 DDL 持久化。~~ 已完成（learning-detail，2026-10-28）；真实会话链路已走查。
 2. 个人日程 UI：新增/编辑/删除，展示 AI 写入 Preferences 的个人事件。
-3. 天气详情页、成绩研究生切换、健康打卡/报修入口。
+3. ~~天气详情页、成绩研究生切换、健康打卡/报修入口~~：已完成（campus-small-parity/T07，2026-12-14），模拟器验证通过。
 4. 邮件附件下载（复用 `MailService` 的 MIME 解析结果）。
 5. App 内文件预览/打开补全。
 
@@ -290,3 +290,5 @@
 | 2026-11-08 | auth-2fa-trust-recovery 二次评审返修（T055–T059）：①自动登录成功警告不丢弃（Index `tryAutoLogin()` SUCCESS 且有警告时按码映射 i18n Toast ≥3000ms；警告码表抽到 `pages/AuthState.ets` `authWarningText`/`authWarningToastText` 供 LoginPage/Index 共用；自动登录 2FA 入口 `hintCode` 经 `AuthManager.require2FA([], hintCode)` 存入全局认证状态）；②2FA 失败错误码持久化（`domain/AuthTypes.ets` `AuthState.errorCode` + `AuthManager.getLastErrorCode()`，重挂载按码映射 i18n、不展示服务端原始 message；`startLogin`/`require2FA`/`loginSuccess` 清 stale error/errorCode）；③主 2FA 重试不重复 saveFinger（`cachedTrustOutcome`/`credentialsPersisted` 复用缓存与防重写，同一登录流程至多一次登记/落盘）；④2FA 视图增加「返回登录」出口（`login.backToLogin`，清本地验证码与登录态、不清已保存凭证）；⑤剩余日志脱敏（`AJAX` 脚本片段与 `CSRF=` 上下文移除、`LEARN_FP`/`CAB_AUTH_ADDRESS` 只输出长度、`resumeRoamStage` 缺重定向补 `WARN_LEARN_UNAVAILABLE`）；功能边界不变（维持 ✅）；验证：`arkts_check` 0 error（build/复验归 spec-verify 会话） |
 | 2026-11-08 | auth-2fa-trust-recovery 三次评审收尾（T060）：①`LoginPage.aboutToAppear` 2FA 重挂载恢复开关由「`getLastError()` 非空」改为「`getLastErrorCode()`/`getLastError()` 任一非空」——`two_factor_redirect_missing`/`secondary_no_credentials` 等 errorCode 已设置但 message 为空的失败不再静默无提示（有码按码映射、无码回退 `login.verifyFailed`，不展示原始 message）；②`AuthManager` 状态机不变量收敛（`loginFailed` 清 `errorCode`；`startLogin`/`loginSuccess` 顺带清 `twoFactorHintCode`/`twoFactorApproaches`）；③主登录 2FA 分支删除硬编码 `twoFactorHint='请选择验证方式'`（回退 i18n `login.twoFactorRequired`）；④新增 `SessionManager.reset2FAState()`（「返回登录」时复位认证服务 2FA 瞬态/警告/trace，不动 Cookie/凭证；不入 `login()`/`verify2FACode()` 成功路径）+ 删除 `LoginPage.warningText()` 死代码；功能边界不变（维持 ✅）；验证：`arkts_check` 0 error（build/复验归 spec-verify 会话） |
 | 2026-12-14 | campus-small-parity（T07）：①天气详情——新增 `pages/WeatherDetailPage.ets`（当前/12 项逐小时/3 天逐日/2×2 出行指标/刷新/失败重试/演示零请求），`WeatherService` 新增 `fetchWeatherDetail`（Open-Meteo 完整字段 + 30 分钟缓存 + 派生口径）与条件/建议 i18n 键映射/演示数据，首页天气副标题追加「详情」并可点击（`ScreenHeader.onSubtitleClick`），首页全屏切换详情子视图 + `BackOwner.HOME` 返回分发，首页演示模式天气改内置示例零请求；②研究生成绩——`CampusDataService.fetchGrades(graduate = false)` 分学段漫游 yyfwid（本科 `B7EF0ADF…` / 研究生 `E3523280…`）、URL（bks 带 `flag=di1` / yjs 无 flag）与列位（研究生 3/5/9/11/13、守卫 ≥14），分学段漫游标志并在 `resetSessionState()` 复位，GPA 口径不变；`GradesPage` 增设本科生/研究生分段切换（请求序号防竞态、错误重试沿用当前学段、演示双学段本地 mock 含 P/F 课程）；③健康打卡/报修——`WebvpnConstants` 新增 `DORM_HEALTH_URL`（`/https/<宿舍 token>/weixin/weixin_user_authenticate.aspx`）与 `DORM_HEALTH_YYFWID`（`0a993…/0`），`CampusDataService.ensureDormHealthWebSession`（id-roam）及复位，`WebViewerPage` 新增 `includeWebvpnCookies` 可选开关（learn/id/webvpn 三域 Cookie 先于首请求同步，默认不影响资料预览），`DormitoryPage` 新增入口卡片（演示模式 toast 零请求）、会话激活失败弹取消/继续进入、返回键先关 WebView；验证：`devecocli check arkts` 0 error、`devecocli build` 成功、`devecocli check lint` 0 Error（T001–T020 完成，Phase 7 构建/部署验证待独立验证会话）；reviewer 首轮阻断（GradesPage/WeatherDetailPage ForEach 键复用）及警告/建议（DormitoryPage 异步卸载防护、GradesPage 失败清空旧学段数据、FR-007 首页历史副标题口径、研究生 mock 学期排序、详情日志改用 Log、WebViewerPage.title @Prop）均已修复，复核 PASS |
+| 2026-12-14 | campus-small-parity（T07）模拟器实测修复（Mate 80 Pro Max）：①天气页脚双百分号——`WeatherDetailPage.footerText()` 改传纯数值（词典模板自带 `%`），缺失时用新增 `weather.footerNoData`（不再出现 `--%`）；核查 `rainMax`/`rainShortTerm` 均传纯数值无同类问题；②演示模式陈旧状态——`SettingsManager.setDemoMode` 广播 AppStorage `demoModeTick`（启动初始化为 0），`DormitoryPage`/`GradesPage`/`WeatherDetailPage` 将 `isReal` 改 `@State` 并 `@StorageLink('demoModeTick') @Watch` 即时切换 mock/真实（进入演示零请求、作废在途请求、关闭健康 WebView、`HEALTH_DEMO_BLOCKED` 仅 toast 不 roam；退出演示按当前学段/真实模式重载）；住宿房间信息行改 `DormitoryInfoRow`（@Component+@Prop）、天气指标卡改 `WeatherMetricCard`（@Component+@Prop），修复 @Builder 按值传参在切换/刷新时不更新；天气逐小时/逐日 ForEach key 加入 locale；③真实成绩恢复——`CampusDataService.forceSessionRefreshOnce()` 结束后统一失效全部子系统 ensured 标志（`invalidateSubsystemRoamFlags`：registrar/grades/gradesYjs/classroom/petest/ele/dormHealth），修复后台完整重登后旧 `gradesRoamEnsured=true` 导致切回本科直连 timeout.jsp；④`DetailHeader` 左右侧栏由 40 放宽为等宽 72（左侧返回保持原位）+ 标题省略号，标题保持居中，「刷新/Refresh」单行显示；验证：`devecocli check arkts` 0 error、`devecocli build` 成功、模拟器复测通过（天气页脚单 `%`；真实→演示切换后宿舍显示 mock 42.50/王小明/紫荆公寓6号楼/302B 且点击健康入口日志 `HEALTH_DEMO_BLOCKED`、无 LearnAct 请求；成绩本科→研究生无权限触发重登后切回本科日志 `REG_ROAM success` + `GRADES graduate=0` 恢复 67 门 GPA 3.27）；补充：健康会话在途守卫 `disposed || !isReal`（切演示后绝不打开 WebView/弹窗）、宿舍缴费记录请求前再次校验 `requestSeq`、`resetSessionState()` 复用 `invalidateSubsystemRoamFlags()`；reviewer 复核 PASS |
+| 2026-12-14 | campus-small-parity（T07）模拟器验收闭环：T021/T022 完成（`devecocli build` 成功、`check arkts` 0 error、`check lint` 0 Error，Mate 80 Pro Max 安装启动 Smoke PASS）；模拟器实测——天气详情真实模式四区块完整 + 手动刷新 + 页脚单 `%`、演示零请求、真实↔演示切换即时生效，成绩本科真实 67 门 / GPA 3.27、研究生无权限可读失败态/重试、切回本科重新漫游恢复、演示双学段 mock GPA 3.63 / 3.71，宿舍健康真实模式 `DORM_HEALTH_SESSION ok` + 官方 WebView 页面加载、系统返回关闭、演示切换后 `HEALTH_DEMO_BLOCKED` 仅 toast 零请求；T07 三行状态由 🟡 升级 ✅，任务 582/582；真实研究生账号取数与宿舍健康会话激活失败弹窗的上游故障分支留待有权限/受控环境复验 |

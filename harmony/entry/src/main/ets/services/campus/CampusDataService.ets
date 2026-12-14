@@ -851,13 +851,7 @@ export class CampusDataService {
    */
   resetSessionState(): void {
     this.learnReady = false;
-    this.registrarRoamEnsured = false;
-    this.gradesRoamEnsured = false;
-    this.gradesYjsRoamEnsured = false;
-    this.classroomRoamEnsured = false;
-    this.petestRoamEnsured = false;
-    this.eleSessionEnsured = false;
-    this.dormHealthSessionEnsured = false;
+    this.invalidateSubsystemRoamFlags();
     this.scheduleStatus = 'unknown';
     this.semesterFirstDay = '';
     this.currentSemester = '';
@@ -1032,6 +1026,9 @@ export class CampusDataService {
   /**
    * 会话失效兜底：借统一恢复链触发一次完整重登（层 1 重漫游 → 层 2 完整重登），
    * 用于 csrf/会话缺失的自愈；失败仅记日志（不抛，交由调用方给出可读提示）。
+   *
+   * 注意：后台完整重登会换发全新 WebVPN 会话，此前各子系统的「已确保」标志全部过期；
+   * 必须统一失效，否则调用方随后重试/切回其它子系统会因旧标志跳过漫游 → timeout.jsp。
    */
   private async forceSessionRefreshOnce(): Promise<void> {
     try {
@@ -1041,7 +1038,20 @@ export class CampusDataService {
       }, undefined, 'session-refresh');
     } catch (e) {
       Log.i('LearnAct', 'FORCE_RELOGIN failed: %{public}s', e instanceof Error ? e.message : String(e));
+    } finally {
+      this.invalidateSubsystemRoamFlags();
     }
+  }
+
+  /** 使全部子系统「已确保」标志失效（完整重登/会话更换后调用） */
+  private invalidateSubsystemRoamFlags(): void {
+    this.registrarRoamEnsured = false;
+    this.gradesRoamEnsured = false;
+    this.gradesYjsRoamEnsured = false;
+    this.classroomRoamEnsured = false;
+    this.petestRoamEnsured = false;
+    this.eleSessionEnsured = false;
+    this.dormHealthSessionEnsured = false;
   }
 
   /** 信息门户 onlineAppRedirect 漫游到指定 yyfwid 子系统（通用化原项目 roamDefault） */

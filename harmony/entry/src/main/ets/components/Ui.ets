@@ -347,14 +347,19 @@ export struct DetailHeader {
 
   build() {
     Row() {
-      Text('‹')
-        .fontSize(32)
-        .fontWeight(FontWeight.Lighter)
-        .fontColor(Theme.text)
-        .width(40)
-        .height(40)
-        .textAlign(TextAlign.Center)
-        .onClick(() => { this.onBack(); })
+      // 左右等宽（72）：标题严格居中，同时容纳右侧「刷新 / Refresh」单行显示
+      Row() {
+        Text('‹')
+          .fontSize(32)
+          .fontWeight(FontWeight.Lighter)
+          .fontColor(Theme.text)
+          .width(40)
+          .height(40)
+          .textAlign(TextAlign.Center)
+          .onClick(() => { this.onBack(); })
+      }
+      .width(72)
+      .justifyContent(FlexAlign.Start)
 
       Text(this.title)
         .fontSize(FontSize.h3)
@@ -363,11 +368,12 @@ export struct DetailHeader {
         .layoutWeight(1)
         .textAlign(TextAlign.Center)
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
 
       Column() {
         this.right()
       }
-      .width(40)
+      .width(72)
       .alignItems(HorizontalAlign.End)
     }
     .width('100%')

@@ -150,7 +150,9 @@ export struct GradesPage {
   @State errorText: string = '';
   /** 培养层次：false=本科生（默认），true=研究生 */
   @State graduate: boolean = false;
-  private isReal: boolean = false;
+  @State isReal: boolean = false;
+  /** 演示模式切换信号：设置页开关切换后即时刷新模式（Tab 常驻页不重建） */
+  @StorageLink('demoModeTick') @Watch('onDemoModeChange') demoModeTick: number = 0;
   /** 请求序号：快速连续切换时丢弃旧响应，避免覆盖最新学段 */
   private requestSeq: number = 0;
   /** 列表数据版本：自增后拼入 ForEach 键，避免切换学段时复用旧节点不刷新 */
@@ -159,6 +161,23 @@ export struct GradesPage {
   aboutToAppear(): void {
     this.isReal = AuthManager.isLoggedIn() && !StateManager.isDemoMode();
     if (this.isReal) {
+      this.loadGrades();
+    } else {
+      this.applyMock();
+    }
+  }
+
+  /** 演示模式开关变化：演示切本地示例（零请求），真实按当前学段重载（丢弃在途旧响应） */
+  private onDemoModeChange(): void {
+    const real: boolean = AuthManager.isLoggedIn() && !StateManager.isDemoMode();
+    if (this.isReal === real) {
+      return;
+    }
+    this.isReal = real;
+    this.requestSeq++;
+    this.loading = false;
+    this.errorText = '';
+    if (real) {
       this.loadGrades();
     } else {
       this.applyMock();

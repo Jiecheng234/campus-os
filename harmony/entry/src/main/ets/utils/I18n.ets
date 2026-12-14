@@ -1483,6 +1483,10 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
     zh: 'Open-Meteo · 今日最高降水概率 {n}%（非当前）',
     en: 'Open-Meteo · Daily max rain probability {n}% (not current)'
   },
+  'weather.footerNoData': {
+    zh: 'Open-Meteo · 今日最高降水概率待更新（非当前）',
+    en: 'Open-Meteo · Daily max rain probability pending (not current)'
+  },
   'weather.demoHint': { zh: '演示数据 · 登录后显示真实天气', en: 'Demo data · Sign in for live weather' },
   'weather.weekday0': { zh: '周日', en: 'Sun' },
   'weather.weekday1': { zh: '周一', en: 'Mon' },

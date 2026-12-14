@@ -35,6 +35,8 @@ const LOG_TAG: string = 'SettingsMgr';
 const AI_PROVIDER_SETTINGS_KEY: string = '@campusos/ai_provider_config';
 /** AppStorage 配置变更信号键（AI 页 @StorageLink 订阅：保存/清除/演示开关后无需重启即时刷新 provider·model 胶囊） */
 const AI_CONFIG_TICK_KEY: string = 'aiConfigTick';
+/** AppStorage 演示模式切换信号键（Tab 常驻页 @StorageLink 订阅：切换演示模式后即时刷新模式判定/数据） */
+const DEMO_MODE_TICK_KEY: string = 'demoModeTick';
 
 /** AI provider 配置（预设标识 + 自定义 baseUrl/model；不含 API Key） */
 export class AIProviderSettings {
@@ -61,6 +63,7 @@ export class SettingsManager {
   static ensureLoaded(): Promise<void> {
     if (SettingsManager.loadTask === undefined) {
       SettingsManager.loadTask = StateManager.init().then((): void => {
+        AppStorage.setOrCreate<number>(DEMO_MODE_TICK_KEY, 0);
         SettingsManager.scrubLegacyApiKey();
         Log.i(LOG_TAG, 'SETTINGS loaded demo=%{public}s trust=%{public}s locale=%{public}s',
           StateManager.settings.demoMode, StateManager.settings.trustDevice, StateManager.settings.locale);
@@ -106,6 +109,8 @@ export class SettingsManager {
     StateManager.settings.demoMode = enabled;
     SettingsManager.persist('demoMode');
     SettingsManager.notifyAiConfigChanged();
+    // 广播演示模式切换：Tab 常驻页（宿舍/成绩等）据此即时切 mock/真实数据与入口判定
+    AppStorage.setOrCreate<number>(DEMO_MODE_TICK_KEY, Date.now());
   }
 
   static isTrustDevice(): boolean {
