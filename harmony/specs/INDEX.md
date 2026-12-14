@@ -9,7 +9,8 @@
 > `schedule-interaction`（新建，无迁移前目录）、
 > `course-registration-service`（新建，无迁移前目录）、
 > `learning-detail`（新建，无迁移前目录，2026-10-27）、
-> `schedule-personal-events`（新建，无迁移前目录，2026-11-06）。
+> `schedule-personal-events`（新建，无迁移前目录，2026-11-06）、
+> `auth-2fa-trust-recovery`（新建，无迁移前目录，2026-11-08）。
 
 ## 进度总览
 
@@ -42,7 +43,8 @@
 | 21 | ai-governance | `specs/ai-governance/` | 29/29 | ✅ 完成 | build + 模拟器 UI 验证通过（审计持久化/脱敏/清空；28 权限域启停/恢复全部/重启持久化；权限门禁可读拒绝）；审计结果中的姓名类字段未脱敏，列为已知边界 |
 | 22 | learning-detail | `specs/learning-detail/` | 56/56 | ✅ 完成（含 T036–T056 评审修复与真机下载/导出走查） | 课程三分组聚合 + 严格拉取/失败重试；通知正文；资料带会话 WebView 预览 + 私有目录下载；下载扩展名按服务端类型修正，已下载可打开/另存为/删除；`ManualDeadlineStore` 学习页/首页/AI 同源 |
 | 23 | schedule-personal-events | `specs/schedule-personal-events/` | 35/35 | ✅ 完成（build + 模拟器 UI 验证）：PersonalEventStore 持久化 + ScheduleManager 门面 + 日程页增删改查/详情/删除确认 + 选中日合并列表 + 首页合并展示 + AI 工具委托；四个用户故事 UI 验证通过（US1 首轮失败后修复表单默认时间与选择器即时刷新，复验全通过）；跨进程重启条目保留 | 个人日程 Preferences 持久化（`@campusos/personal_events`）单一数据模型；UI/AI 均经 `ScheduleManager` 门面；演示/真实模式均生效 |
-| — | **合计** | 23 个 feature | **500 / 500** | **100%** | 任务闭环；功能边界见下节 |
+| 24 | auth-2fa-trust-recovery | `specs/auth-2fa-trust-recovery/` | 60/60 | ✅ 完成（T001–T045 首轮实现+验证；T046–T054 评审返修；T055–T059 二次评审小修；T060 三次评审收尾小修：2FA 重挂载错误码恢复开关、AuthManager 状态机不变量、`reset2FAState`、删除硬编码 2FA 提示与死代码；T046–T060 后已重新 build + deploy，Smoke PASS；真实 2FA/名额场景仍需上机走查） | 2FA 信任登记门控（仅勾选信任才 `SAVE_FINGER`；经 2FA 路径落盘=勾选+登记成功，无 2FA 主登录=勾选即落盘）；登记失败/名额满不中断认证、只带警告不落盘；roam/learn 内二轮 2FA 最多续 1 轮（T048 续链语义：验证码本身失败可重试、被接受后的失败不诱导重试）；警告全流程累积不丢（T046）+ 稳定错误码映射 i18n（T047/T053/T060 重挂载按码恢复）+ 2FA 验证失败停留 2FA 视图（T051）+ 日志脱敏（T052）；TOTP 动作区分；2FA 判定收紧为中文「二次认证」标记（`AuthGuards`）；`runAuthGuardTests()` 启动自检 |
+| — | **合计** | 24 个 feature | **560 / 560** | **100%** | 任务闭环；功能边界见下节 |
 
 > 旧口径（`376/385`、各 feature 的 `30/30` 等）与当前 `tasks.md` 不一致，已废弃。
 > `schedule-interaction` 已于 2026-10-19 提交（`11af855`），其任务计数已纳入本表。

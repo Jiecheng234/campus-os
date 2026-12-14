@@ -1,7 +1,12 @@
 import { Theme, SafeTop } from './Theme';
-import { AuthState, AuthStatus, TwoFactorMethod, getDefaultTwoFactorMethods } from './AuthState';
+import { AuthState, AuthStatus, TwoFactorMethod, getDefaultTwoFactorMethods, authWarningToastText } from './AuthState';
 import { SessionManager } from '../services/auth/SessionManager';
-import { LoginResult, LoginResultType } from '../services/auth/TsinghuaAuthService';
+import {
+  LoginResult, LoginResultType,
+  HINT_SECONDARY_ROAM, HINT_SECONDARY_LEARN,
+  ERR_SECONDARY_NO_CREDENTIALS, ERR_SECONDARY_REDIRECT_MISSING,
+  ERR_TWO_FACTOR_REDIRECT_MISSING, ERR_TWO_FACTOR_REJECTED
+} from '../services/auth/TsinghuaAuthService';
 import { AuthManager } from '../state/AuthManager';
 import { SettingsManager } from '../state/SettingsManager';
 import { SecureStorage, SecureCredentials } from '../storage/SecureStorage';
@@ -18,6 +23,51 @@ export struct LoginPage {
 
   private trp(key: string, args: Record<string, string>): string {
     return I18n.tp(key, args, this.locale);
+  }
+
+  /** 稳定错误码 → 本地化文案（T047/T056）：已知码映射 i18n；
+   *  未知/空码回退 login.verifyFailed（服务层不写新的硬编码中文用户文案） */
+  private errorTextByCode(code: string): string {
+    if (code === ERR_SECONDARY_NO_CREDENTIALS) {
+      return this.tr('login.errorSecondaryNoCredentials');
+    }
+    if (code === ERR_SECONDARY_REDIRECT_MISSING) {
+      return this.tr('login.errorSecondaryRedirectMissing');
+    }
+    if (code === ERR_TWO_FACTOR_REDIRECT_MISSING) {
+      return this.tr('login.errorTwoFactorRedirectMissing');
+    }
+    if (code === ERR_TWO_FACTOR_REJECTED) {
+      return this.tr('login.errorTwoFactorRejected');
+    }
+    return this.tr('login.verifyFailed');
+  }
+
+  /** 验证错误结果 → 本地化文案（按 result.errorCode 映射，T056） */
+  private errorText(result: LoginResult): string {
+    return this.errorTextByCode(result.errorCode);
+  }
+
+  /** 警告码集合 → 去重后的本地化 Toast 文案（多条换行拼接；无警告返回空串） */
+  private warningToastText(warnings: string[]): string {
+    return authWarningToastText(warnings, this.locale);
+  }
+
+  /** 2FA 提示码 → 视图提示文案（二轮续链按阶段区分；未知非空提示码用通用二轮文案） */
+  private hintText(hintCode: string, fallback: string): string {
+    if (hintCode === HINT_SECONDARY_ROAM) {
+      return this.tr('login.twoFactorSecondaryHintRoam');
+    }
+    if (hintCode === HINT_SECONDARY_LEARN) {
+      return this.tr('login.twoFactorSecondaryHintLearn');
+    }
+    if (hintCode.length > 0) {
+      return this.tr('login.twoFactorSecondaryHint');
+    }
+    if (fallback.length > 0) {
+      return fallback;
+    }
+    return this.tr('login.twoFactorRequired');
   }
 
   @State auth: AuthState = new AuthState();
@@ -65,8 +115,22 @@ export struct LoginPage {
     if (AuthManager.needs2FA()) {
       this.auth.status = AuthStatus.TWO_FACTOR;
       this.auth.twoFactorMethods = getDefaultTwoFactorMethods();
-      this.auth.twoFactorHint = this.tr('login.twoFactorRequired');
+      // 自动登录 2FA 入口：优先用全局保存的阶段提示码映射（如二轮续链提示，T055），
+      // 空码回退通用 2FA 提示
+      this.auth.twoFactorHint = this.hintText(AuthManager.getTwoFactorHintCode(), '');
       this.auth.selectedMethod = 'wechat';
+      // 2FA 验证失败后重进（AuthManager.require2FAFailed 保持 TWO_FACTOR 状态）：
+      // 按稳定错误码映射文案恢复到 2FA 视图（T051/T056），用户可直接重试验证码；
+      // 不直接展示 getLastError() 服务端原始 message。
+      // 恢复开关 = 错误码或 message 任一非空（T060）：errorCode 已设置但 message
+      // 为空的失败（如 ERR_TWO_FACTOR_REDIRECT_MISSING / ERR_SECONDARY_NO_CREDENTIALS）
+      // 不再静默无提示；无码时回退通用验证失败文案
+      const lastErrorCode: string = AuthManager.getLastErrorCode();
+      const lastVerifyError: string = AuthManager.getLastError();
+      if (lastErrorCode.length > 0 || lastVerifyError.length > 0) {
+        this.auth.error = lastErrorCode.length > 0 ?
+          this.errorTextByCode(lastErrorCode) : this.tr('login.verifyFailed');
+      }
     } else {
       // 自动登录因其它原因失败（网络/凭证无效等）→ 回登录页并提示可读原因
       const lastError: string = AuthManager.getLastError();
@@ -102,12 +166,19 @@ export struct LoginPage {
       if (result.type === LoginResultType.SUCCESS) {
         this.auth.status = AuthStatus.AUTHENTICATED;
         this.rememberTrustChoice();
-        this.getUIContext().getPromptAction().showToast({ message: result.message, duration: 3000 });
+        // 警告优先于普通成功消息（T014/T027）：trust_device_* / info_roam_unavailable /
+        // learn_unavailable / two_factor_reappeared 按码映射可读提示，时长 ≥ 3000ms
+        const warnText: string = this.warningToastText(result.warnings);
+        if (warnText.length > 0) {
+          this.getUIContext().getPromptAction().showToast({ message: warnText, duration: 3000 });
+        } else {
+          this.getUIContext().getPromptAction().showToast({ message: result.message, duration: 3000 });
+        }
         this.onLoginSuccess();
       } else if (result.type === LoginResultType.TWO_FACTOR) {
         this.auth.status = AuthStatus.TWO_FACTOR;
         this.auth.twoFactorMethods = getDefaultTwoFactorMethods();
-        this.auth.twoFactorHint = result.twoFactorHint;
+        this.auth.twoFactorHint = this.hintText(result.hintCode, result.twoFactorHint);
         this.auth.selectedMethod = 'wechat';
       } else {
         this.auth.status = AuthStatus.ERROR;
@@ -138,28 +209,62 @@ export struct LoginPage {
 
   handleVerify(): void {
     if (this.twoFactorCode.trim() === '') {
+      // 空验证码：留在 2FA 视图内提示（不得翻回账号密码表单，T025）
       this.auth.error = this.tr('login.errorEmptyCode');
-      this.auth.status = AuthStatus.ERROR;
       return;
     }
     this.isSubmitting = true;
     this.auth.error = '';
 
-    SessionManager.verify2FACode(this.twoFactorCode.trim()).then((result: LoginResult) => {
+    // 显式传当前方式（T032/FR-014）：未点「发送验证码」也使用界面当前选择
+    SessionManager.verify2FACode(this.twoFactorCode.trim(), this.auth.selectedMethod).then((result: LoginResult) => {
       this.isSubmitting = false;
       if (result.type === LoginResultType.SUCCESS) {
         this.auth.status = AuthStatus.AUTHENTICATED;
         this.rememberTrustChoice();
+        // 警告优先于普通成功消息（T014）：信任登记/漫游/学习/二轮超限警告按码映射
+        const warnText: string = this.warningToastText(result.warnings);
+        if (warnText.length > 0) {
+          this.getUIContext().getPromptAction().showToast({ message: warnText, duration: 3000 });
+        }
         this.onLoginSuccess();
+      } else if (result.type === LoginResultType.TWO_FACTOR) {
+        // 二轮 2FA（后半段续链）：保持 2FA 视图、按提示码更新文案、清空验证码、不进主页（T025）
+        this.auth.status = AuthStatus.TWO_FACTOR;
+        this.auth.twoFactorHint = this.hintText(result.hintCode, this.auth.twoFactorHint);
+        this.twoFactorCode = '';
       } else {
-        this.auth.status = AuthStatus.ERROR;
-        this.auth.error = result.message.length > 0 ? result.message : this.tr('login.verifyFailed');
+        // 验证失败：留在 2FA 视图展示错误、可重试；不得退回账号密码表单（T025/T026）。
+        // 文案按稳定错误码映射 i18n（T047），未知/空码回退通用验证失败文案
+        this.auth.status = AuthStatus.TWO_FACTOR;
+        this.auth.error = this.errorText(result);
       }
     }).catch((err: Error) => {
       this.isSubmitting = false;
-      this.auth.status = AuthStatus.ERROR;
+      this.auth.status = AuthStatus.TWO_FACTOR;
       this.auth.error = this.tr('login.errorRetry');
     });
+  }
+
+  /**
+   * 返回账号密码登录（US3 AC4「返回或退出」，T058）：2FA 视图内放弃验证的出口，
+   * 对所有 2FA 视图可见（不仅限 terminal 错误）。
+   * - 清空本地验证码与错误、回 IDLE（渲染账号密码表单）；
+   * - 调用 SessionManager.reset2FAState() 复位认证服务内上次中断 2FA 流程的
+   *   瞬态残留（pendingStage/续链轮次/信任登记缓存/累积警告/trace，T060）；
+   * - 调用 AuthManager.logout()（= reset，仅复位登录态并广播门控）；
+   * - 不调用 SessionManager.logout()——那会按信任策略清除凭证/自动登录偏好，
+   *   误伤已保存的凭证。
+   */
+  private handleBackToLogin(): void {
+    this.twoFactorCode = '';
+    this.auth.error = '';
+    this.auth.status = AuthStatus.IDLE;
+    // 复位认证服务 2FA 瞬态残留（T060）：login() 起点本就自行复位，
+    // 此处兜"用户中途放弃 2FA"的路径，清掉 pendingStage/secondaryRoundUsed/
+    // trustDecisionResolved/cachedTrustOutcome/credentialsPersisted/loginWarnings
+    SessionManager.reset2FAState();
+    AuthManager.logout();
   }
 
   build() {
@@ -273,6 +378,23 @@ export struct LoginPage {
               .enabled(!this.isSubmitting)
               .onClick(() => {
                 this.handleVerify();
+              })
+
+            // 「返回登录」出口（US3 AC4「返回或退出」，T058）：所有 2FA 视图可见，
+            // 放弃验证回到账号密码表单（不清已保存凭证）
+            Button(this.tr('login.backToLogin'))
+              .type(ButtonType.Normal)
+              .width('100%')
+              .height(44)
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Theme.textSecondary)
+              .backgroundColor(Theme.surfaceAlt)
+              .borderRadius(20)
+              .margin({ top: 12 })
+              .enabled(!this.isSubmitting)
+              .onClick(() => {
+                this.handleBackToLogin();
               })
           }
           .width('100%')

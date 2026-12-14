@@ -297,7 +297,8 @@ export class SessionManager {
       await StateManager.saveSettings();
       await PreferencesStorage.setBoolean(SESSION_SAVED_KEY, true);
     } else if (result.type === LoginResultType.TWO_FACTOR) {
-      AuthManager.require2FA([]);
+      // 携带 hintCode（二轮续链阶段提示码）：LoginPage 自动登录 2FA 入口按码映射提示（T055）
+      AuthManager.require2FA([], result.hintCode);
     } else {
       AuthManager.loginFailed(result.message);
     }
@@ -305,9 +306,28 @@ export class SessionManager {
     return result;
   }
 
-  static async verify2FACode(code: string): Promise<LoginResult> {
+  /**
+   * 二次认证验证码校验（UI → 服务层透传）。
+   *
+   * 【三条入口一致性（T038）】login()（无 2FA）/ verify2FACode()（主 2FA 与二轮续链）/
+   * tryAutoLogin()（自动登录，内部走 login()）使用同一信任门控与凭证落盘规则：
+   *   - 未勾选信任 → 不发起信任设备登记、不落盘凭证（服务层记录
+   *     trust_device_skipped_untrusted / cred_persist_skipped_untrusted*）；
+   *   - 勾选信任且登记成功 → 落盘；登记失败（名额满/异常）→ 不落盘并返回警告码。
+   *
+   * 结果分支（T024/T051/T056）：
+   *   - SUCCESS → 复位瞬态会话态 + AuthManager.loginSuccess()；
+   *   - TWO_FACTOR（含后半段二轮 2FA 续链）→ AuthManager.require2FA([], hintCode)，
+   *     保持待验证状态，不得走 loginFailed；
+   *   - ERROR → AuthManager.require2FAFailed(result.message, result.errorCode)
+   *     （保持 TWO_FACTOR 状态；登录页 2FA 视图内按稳定错误码映射错误并允许重试）。
+   *
+   * @param method 可选：本次验证方式（wechat/mobile/totp），透传给服务层（T030）；
+   *        省略时沿用服务层当前方式（既有调用兼容）。
+   */
+  static async verify2FACode(code: string, method?: string): Promise<LoginResult> {
     const service: TsinghuaAuthService = SessionManager.getAuthService();
-    const result: LoginResult = await service.verify2FACode(code);
+    const result: LoginResult = await service.verify2FACode(code, method);
 
     if (result.type === LoginResultType.SUCCESS) {
       // 同 login()：门控广播前复位会话瞬态态，保证页面重挂载后首次加载可用
@@ -317,8 +337,15 @@ export class SessionManager {
       // 同上：2FA 通过后同样持久化，保证重启可自动登录
       await StateManager.saveSettings();
       await PreferencesStorage.setBoolean(SESSION_SAVED_KEY, true);
+    } else if (result.type === LoginResultType.TWO_FACTOR) {
+      // 二轮 2FA（后半段续链）：保持待验证状态，不得走失败分支（T024）；
+      // 携带 hintCode 供登录页重挂载时映射阶段提示（T055）
+      AuthManager.require2FA([], result.hintCode);
     } else {
-      AuthManager.loginFailed(result.message);
+      // 2FA 验证失败（T051）：保持 TWO_FACTOR 状态（登录页 2FA 视图内展示错误并允许重试），
+      // 不得走 loginFailed——那会把全局状态打成 ERROR，登录页退出 2FA 视图丢失待验证上下文；
+      // 同时保存稳定错误码（T056）：登录页重挂载时按码映射 i18n，不展示服务端原始 message
+      AuthManager.require2FAFailed(result.message, result.errorCode);
     }
 
     return result;
@@ -327,6 +354,19 @@ export class SessionManager {
   static async send2FACode(method: string): Promise<boolean> {
     const service: TsinghuaAuthService = SessionManager.getAuthService();
     return service.send2FACode(method);
+  }
+
+  /**
+   * 复位 2FA 中断残留（T060）：2FA 视图「返回登录」（LoginPage.handleBackToLogin）时调用，
+   * 委托认证服务 resetSessionState()——仅清 2FA 瞬态（pendingStage / secondaryRoundUsed /
+   * trustDecisionResolved / cachedTrustOutcome / credentialsPersisted）、累积警告
+   * （loginWarnings）与 trace，不动 Cookie/凭证。
+   * 【边界】不得加入 login()/verify2FACode() 的成功路径：那里刚建立会话并取得 learn csrf，
+   * 复位会把刚拿到的 csrf 清空（学习页 trace=no_csrf，见 resetSessionState 注释的实测教训）；
+   * login() 起点本就自行复位这些瞬态，此处只兜"用户中途放弃 2FA"的路径。
+   */
+  static reset2FAState(): void {
+    SessionManager.getAuthService().resetSessionState();
   }
 
   /**

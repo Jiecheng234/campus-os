@@ -92,14 +92,22 @@ GET  learnStudentHome                   学生首页
 提取 _csrf（正则 &_csrf=(\S+?)["'&]）    后续 learn API 的 CSRF token
 ```
 
-**2FA 二次认证**（`verify2FACode`）：`DOUBLE_AUTH_URL` 端点，`action=SEND_CODE/VERITY_CODE`，`type=mobile/wechat/totp`。验证成功后先 `saveFinger`（信任设备，**必须在 redirectUrl 之前**），再 follow redirect → 续主链。
+**2FA 二次认证**（`verify2FACode`，2026-11-08 按auth-2fa-trust-recovery 修正）：
+- `DOUBLE_AUTH_URL` 端点，`action=SEND_CODE/VERITY_TOTP_CODE/VERITY_CODE`（TOTP 走 `VERITY_TOTP_CODE`，微信/短信走 `VERITY_CODE`，由 `AuthGuards.resolveTwoFactorAction` 按方式决定）；响应解析走 `parseTwoFactorVerifyResponse`（JSON `result==='success'` + `redirectUrl`），不再用响应体子串匹配。
+- **信任登记门控**：仅当用户勾选"信任此设备"时才发起 `SAVE_FINGER_URL`（顺序保持在 follow redirectUrl **之前**）；未勾选跳过并记 `trust_device_skipped_untrusted`。登记结果经 `classifyTrustDeviceResponse` 四分类（SUCCESS / QUOTA_FULL / FAILED / HTTP 异常占位）。
+- **登记失败不中断认证**：名额满/失败只把稳定警告码（`trust_device_quota_full` / `trust_device_failed`）追加进 `LoginResult.warnings`，结果类型仍为 `SUCCESS`；同时**跳过凭证落盘**（`cred_persist_skipped_trust_failed`）。凭证落盘条件 = 勾选信任 **且** 登记成功。
+- **漫游/学习内二轮 2FA**：`roamIdPolicy`/`activateLearnSession`/`roamCardPolicy` 遇 2FA 页抛 `SecondaryTwoFactorError`（携带阶段），`login()`/`verify2FACode()` 捕获后返回 `TWO_FACTOR` + `hintCode` + `twoFactorRound`，登录页复用同一 2FA 视图续链；**同一登录流程最多续 1 轮**（`secondaryRoundUsed` 不变式），再次出现 2FA 时追加 `two_factor_reappeared` 警告并返回 `SUCCESS`（记录 `2fa_round_exhausted`），不无限弹窗。
+- **续链语义**（评审返修 T048 重写，入口 `resumeRoamStage`/`resumeLearnStage`）：仅**验证码本身失败**（服务端明确拒绝）→ 可重试 `ERROR`（停留 2FA 视图，错误码 `two_factor_rejected`）；验证码被服务端接受后，缺重定向地址或完成步骤（`finishRoamCompletion`/`finishLearnActivation`）普通失败 → `SUCCESS` + 对应子系统不可用警告（验证码已被消费，不诱导重试）；重定向页仍要求 2FA → `SUCCESS` + `two_factor_reappeared`。
+- **警告累积与稳定错误码**（评审返修 T046/T047/T053）：`LoginResult` 增加 `warnings[]`（`loginWarnings` 全流程累积、`addWarning` 去重、`withLoginState` 统一带出，二轮续链/续链新建结果不丢主阶段警告）与 `errorCode`（`secondary_no_credentials`/`secondary_redirect_missing`/`two_factor_redirect_missing`/`two_factor_rejected`）；服务层不新增硬编码中文用户文案，`LoginPage.errorText()` 按 errorCode 映射 i18n、未知/空码回退 `login.verifyFailed`，未知非空警告码回退 `login.warnGeneric`（不静默丢弃）。
+- **2FA 验证失败停留视图**（评审返修 T051）：`SessionManager.verify2FACode` 的 ERROR 分支改走 `AuthManager.require2FAFailed()`（保持 `TWO_FACTOR` 状态 + 写 error/errorCode + 广播门控），不再 `loginFailed`（那会把全局状态打成 ERROR、登录页退出 2FA 视图丢失待验证上下文）；`LoginPage.aboutToAppear` 在 `needs2FA()` 时经 `getLastErrorCode()`/`getLastError()` 任一非空恢复 2FA 视图内错误（T060：按错误码映射 i18n，无码回退 `login.verifyFailed`，不展示原始 message 原文）；2FA 视图「返回登录」（`handleBackToLogin`）时经 `SessionManager.reset2FAState()` 复位认证服务内上次中断流程的 2FA 瞬态/警告/trace（T060；`login()` 起点亦自行复位）。
+- **日志脱敏**（评审返修 T052）：主登录/2FA callback（一次性 SSO 地址）只输出长度不落地址；learn 登录响应体（`LEARN_BODY`）整段移除（改为长度+判定布尔）；SM2 加密结果只输出长度。
 
 ### 3.2 判定标记（极易错，务必用对）
 
 | 标记 | 值 | 说明 |
 |------|----|----|
 | `LOGIN_SUCCESS_MARK` | `登录成功。正在重定向到` | 登录成功页（带后缀，不是裸「登录成功」） |
-| `TWO_FACTOR_MARK` | `二次认证` | 中文文本，**不是** URL 路径 `/b/doubleAuth/login` |
+| 2FA 判定（`AuthGuards.isTwoFactorRequiredPage`） | 中文「二次认证」标记 | **只认中文标记，不认 URL 路径 `/b/doubleAuth/login`**（FR-015）：成功页内嵌该 URL 字符串但无中文标记时不得进 2FA；全部 2FA 判定点（主登录 / roam / learn / card）统一走此纯函数 |
 
 > **教训**：曾把 learn 激活返回的「登录成功页」误判为 2FA 页（因其内嵌 `/v2/dist/doubleauth/` JS）。用错判定标记会导致完全错误的流程分支。
 
@@ -400,7 +408,7 @@ AI 页从本地 mock 应答升级为**真实 OpenAI 兼容 LLM 流式对话**。
 | 设置页取消信任 | **不清**（仅标记） | 退出应用时清除；下次启动兜底清除 |
 | 退出登录 | 清除 | 既有行为（清凭证+清会话），与信任无关 |
 
-- **分工**：`SecureStorage`（不在本特性改动清单）只管 ASSET 读写；`SettingsManager` 管信任偏好标记（`trustDevice`/`trust_choice_made`/`trust_pending_clear` 三键）与两处兜底清理（`purgeCredentialsIfPendingClear`＝退出钩子，`purgeCredentialsIfUntrusted`＝启动兜底）；`TsinghuaAuthService` 持 `persistCredentials` 实例字段门控两个写入点；`SessionManager.login` 第三参 `trustDevice?: boolean` 缺省取 `SettingsManager.isTrustDevice()`（签名向后兼容）。
+- **分工**：`SecureStorage`（不在本特性改动清单）只管 ASSET 读写；`SettingsManager` 管信任偏好标记（`trustDevice`/`trust_choice_made`/`trust_pending_clear` 三键）与两处兜底清理（`purgeCredentialsIfPendingClear`＝退出钩子，`purgeCredentialsIfUntrusted`＝启动兜底）；`TsinghuaAuthService` 持 `trustDevice` 实例字段（统一信任决定，取代历史 `persistCredentials` 命名）门控**信任登记与凭证落盘**两个写入点——`SessionManager.login` 第三参 `trustDevice?: boolean` 缺省取 `SettingsManager.isTrustDevice()`（签名向后兼容）。**信任开关现同时门控服务端信任登记**（auth-2fa-trust-recovery，2026-11-08）：仅勾选信任才发起 `SAVE_FINGER`（`registerTrustedDevice()`），登记结果按 `TrustDeviceOutcome` **四分类**——`SUCCESS`（服务端明确成功→允许落盘）/ `QUOTA_FULL`（名额满→不落盘+`trust_device_quota_full` 警告）/ `FAILED`（非 JSON、HTTP 异常占位、其他错误→不落盘+`trust_device_failed` 警告）/ `NOT_ATTEMPTED`（未勾选或缺凭证→零请求零名额消耗）；落盘条件分路径——主登录未遇 2FA（无登记机会，FR-007）＝勾选信任即落盘；经 2FA 的路径（主 2FA 验证 / 二轮续链）＝勾选信任 **且** 登记成功（`trustDecisionResolved` 守卫保证同一登录流程至多发起一次 saveFinger——主 2FA 重试复用 `cachedTrustOutcome` 缓存结果不再 POST，续链 `registerTrustAndPersistCredentials()` 跳过重复登记；`credentialsPersisted` 防止重试重复写 ASSET）。
 - **门控信号**：`AuthManager` 状态迁移时写 AppStorage 时间戳 `authGateTick`；`Index.ets` 以 `@StorageLink('authGateTick') @Watch` 响应——**退出登录/会话失效整应用立即回登录页，未登录不渲染 Tabs**（修复了此前"设置页退出后仅冷启动回登录页"的缺口）。自动登录遇 2FA 时 `LoginPage.aboutToAppear` 经 `AuthManager.needs2FA()` 直接进 2FA 视图（复用既有验证链路）；其它失败经 `getLastError()` 显示可读原因。
 - **清理时机双保险**：设置页切换只置 `trust_pending_clear` 标记（不触会话/不清 Cookie）；`EntryAbility.onDestroy` 执行 pending 清理（正常退出），强杀场景由下次启动 `purgeCredentialsIfUntrusted()` 兜底（`loadContent` 前完成，避免 `tryAutoLogin` 读到应清除的残留）。
 - **已知限制**：不信任设备时**每次启动都需重新登录**（预期行为）；"信任"仅控制本机凭证落盘，不与服务端 2FA 策略/指纹复用联动（见"其他待办"）。

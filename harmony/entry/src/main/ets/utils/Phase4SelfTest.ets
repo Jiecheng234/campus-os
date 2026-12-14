@@ -17,6 +17,11 @@ import { ScheduleManager } from '../state/ScheduleManager';
 import { AIChatManager } from '../state/AIChatManager';
 import { SettingsManager } from '../state/SettingsManager';
 import { runCourseRegSelfTest, CourseRegSelfTestSummary } from './CourseRegSelfTest';
+import {
+  TrustDeviceOutcome, TwoFactorVerifyStatus,
+  isTwoFactorRequiredPage, resolveTwoFactorAction,
+  classifyTrustDeviceResponse, parseTwoFactorVerifyResponse
+} from '../services/auth/AuthGuards';
 
 const DOMAIN: number = 0xCAFE;
 const TAG: string = 'Phase4Test';
@@ -63,6 +68,7 @@ export function runPhase4SelfTest(): number {
   runCookieTests();
   runStateTests();
   runScheduleDateTests();
+  runAuthGuardTests();
 
   // T03 选课系统纯函数 fixture 自测（内嵌 fixture，无网络请求）
   const courseReg: CourseRegSelfTestSummary = runCourseRegSelfTest();
@@ -215,6 +221,47 @@ function runStateTests(): void {
     // settings-integration 后偏好持久化：demoMode 可能为用户保持的任意值，
     // 此处仅校验设置对象已就绪（locale 恒有值：默认 zh 或持久化值）
     return StateManager.settings.locale.length > 0;
+  });
+}
+
+/** auth-2fa-trust-recovery：AuthGuards 纯函数断言（2FA 判定 / 动作选择 / 信任分类 / 验证解析，FR-016） */
+function runAuthGuardTests(): void {
+  // US5：2FA 判定只认中文「二次认证」标记（正向）
+  TestRunner.test('AuthGuards 2FA page by Chinese mark', () => {
+    return isTwoFactorRequiredPage('<div>二次认证</div>') === true &&
+      isTwoFactorRequiredPage('<html>登录成功</html>') === false;
+  });
+
+  // US5：成功页含 /b/doubleAuth/login 地址字符串但不含中文标记 → 不判定为 2FA（T036）
+  TestRunner.test('AuthGuards URL-only success page not 2FA', () => {
+    const successPage: string = '<html><script>var u="/b/doubleAuth/login";</script>登录成功。正在重定向到</html>';
+    return isTwoFactorRequiredPage(successPage) === false;
+  });
+
+  // US4：TOTP 与微信/短信的动作选择（FR-013）
+  TestRunner.test('AuthGuards two-factor action by method', () => {
+    return resolveTwoFactorAction('totp') === 'VERITY_TOTP_CODE' &&
+      resolveTwoFactorAction('wechat') === 'VERITY_CODE' &&
+      resolveTwoFactorAction('mobile') === 'VERITY_CODE' &&
+      resolveTwoFactorAction('') === 'VERITY_CODE';
+  });
+
+  // US1/US2：信任登记响应四分类（成功 / 错误消息含「上限」/ 非 JSON / HTTP 异常空占位）
+  TestRunner.test('AuthGuards trust device response classify', () => {
+    return classifyTrustDeviceResponse('{"result":"success"}') === TrustDeviceOutcome.SUCCESS &&
+      classifyTrustDeviceResponse('{"result":"error","msg":"信任浏览器数量已达到上限"}') === TrustDeviceOutcome.QUOTA_FULL &&
+      classifyTrustDeviceResponse('<html>not json</html>') === TrustDeviceOutcome.FAILED &&
+      classifyTrustDeviceResponse('') === TrustDeviceOutcome.FAILED;
+  });
+
+  // US4：验证响应解析（成功取重定向 / 失败带消息 / 缺重定向地址归类）
+  TestRunner.test('AuthGuards 2FA verify response parse', () => {
+    const ok = parseTwoFactorVerifyResponse('{"result":"success","object":{"redirectUrl":"/do/off/ui/auth/login/success"}}');
+    const fail = parseTwoFactorVerifyResponse('{"result":"error","msg":"验证码错误"}');
+    const missing = parseTwoFactorVerifyResponse('{"result":"success"}');
+    return ok.status === TwoFactorVerifyStatus.SUCCESS && ok.redirectUrl.length > 0 &&
+      fail.status === TwoFactorVerifyStatus.FAILED && fail.message.length > 0 &&
+      missing.status === TwoFactorVerifyStatus.MISSING_REDIRECT;
   });
 }
 

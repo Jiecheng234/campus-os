@@ -312,6 +312,69 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
     en: 'Saved credentials are filled in. Tap Sign in to continue.'
   },
 
+  // ── 登录页（login.*，auth-2fa-trust-recovery 特性：信任登记警告 + 二轮 2FA 提示）──
+  //    服务层只返回稳定警告码/提示码，此处统一映射文案（FR-017）
+  'login.warnTrustDeviceQuotaFull': {
+    zh: '信任浏览器已达上限，请清理旧设备后重试；本次未登记本设备',
+    en: 'Trusted browser limit reached. Please remove old devices and try again; this device was not registered.'
+  },
+  'login.warnTrustDeviceFailed': {
+    zh: '信任设备登记失败，本次未保存登录凭证',
+    en: 'Trusted device registration failed; your credentials were not saved.'
+  },
+  'login.warnInfoRoamUnavailable': {
+    zh: '校园门户会话未建立，部分校园数据可能无法加载',
+    en: 'Campus portal session unavailable; some campus data may not load.'
+  },
+  'login.warnLearnUnavailable': {
+    zh: '学习系统会话未建立，课程与课表数据可能无法加载',
+    en: 'Learning system session unavailable; course and schedule data may not load.'
+  },
+  'login.warnTwoFactorReappeared': {
+    zh: '校园数据未加载（再次要求二次认证），请稍后重试或清理信任设备名额',
+    en: 'Campus data not loaded (repeated two-factor prompt). Try again later or free up a trusted device slot.'
+  },
+  'login.twoFactorSecondaryHint': {
+    zh: '校园服务需要再次验证，请输入新的验证码',
+    en: 'Campus services require another verification. Please enter a new code.'
+  },
+  'login.twoFactorSecondaryHintRoam': {
+    zh: '校园门户需要再次验证，请输入新的验证码',
+    en: 'The campus portal requires another verification. Please enter a new code.'
+  },
+  'login.twoFactorSecondaryHintLearn': {
+    zh: '学习系统需要再次验证，请输入新的验证码',
+    en: 'The learning system requires another verification. Please enter a new code.'
+  },
+
+  // ── 登录页（login.*，auth-2fa-trust-recovery 评审返修 T047/T053）──
+  //    稳定错误码 → 本地化文案（服务层只写 LoginResult.errorCode，不写硬编码中文）；
+  //    未知非空警告码 → 通用警告兜底（不静默丢弃）
+  'login.warnGeneric': {
+    zh: '登录完成，但部分校园服务暂不可用',
+    en: 'Sign-in completed, but some campus services are temporarily unavailable.'
+  },
+  'login.errorSecondaryNoCredentials': {
+    zh: '登录状态已失效，请返回重新登录',
+    en: 'Your sign-in session has expired. Please go back and sign in again.'
+  },
+  'login.errorSecondaryRedirectMissing': {
+    zh: '验证响应缺少重定向地址，校园会话未完成',
+    en: 'The verification response is missing a redirect address; campus sessions were not completed.'
+  },
+  'login.errorTwoFactorRedirectMissing': {
+    zh: '验证响应缺少重定向地址，请重试',
+    en: 'The verification response is missing a redirect address. Please try again.'
+  },
+  'login.errorTwoFactorRejected': {
+    zh: '验证码错误或已过期，请重试',
+    en: 'The verification code is incorrect or expired. Please try again.'
+  },
+  'login.backToLogin': {
+    zh: '返回登录',
+    en: 'Back to sign in'
+  },
+
   // ── 课表页正文（schedule.*，第二批追加；day0=周一 … day6=周日，对应页内 WEEKDAYS 下标）──
   'schedule.thisWeek': { zh: '本周', en: 'This week' },
   'schedule.offSemester': { zh: '非本学期周次', en: 'Outside semester' },

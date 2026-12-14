@@ -7,6 +7,7 @@ import { SchedulePage } from './SchedulePage';
 import { SettingsPage } from './SettingsPage';
 import { AIChatPage } from './ai/AIChatPage';
 import { LoginPage } from './LoginPage';
+import { authWarningToastText } from './AuthState';
 import { LearningPage } from './LearningPage';
 import { CampusPage } from './CampusPage';
 import { SessionManager } from '../services/auth/SessionManager';
@@ -56,6 +57,12 @@ struct Index {
       this.isAutoLogging = false;
       if (result !== undefined && result.type === LoginResultType.SUCCESS) {
         this.isLoggedIn = true;
+        // 自动登录成功的警告码同样映射可读 Toast（≥3000ms），不静默丢弃（T055）：
+        // 与 LoginPage 成功分支共用同一警告码表（信任名额满/漫游不可用/learn 不可用等）
+        const warnText: string = authWarningToastText(result.warnings, this.locale);
+        if (warnText.length > 0) {
+          this.getUIContext().getPromptAction().showToast({ message: warnText, duration: 3000 });
+        }
       }
       // 非 SUCCESS（需 2FA / 失败）保持未登录门控：渲染登录页——
       // LoginPage 挂载时按 AuthManager 状态直接进入 2FA 视图或展示失败原因
