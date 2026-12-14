@@ -10,7 +10,8 @@
 > `course-registration-service`（新建，无迁移前目录）、
 > `learning-detail`（新建，无迁移前目录，2026-10-27）、
 > `schedule-personal-events`（新建，无迁移前目录，2026-11-06）、
-> `auth-2fa-trust-recovery`（新建，无迁移前目录，2026-11-08）。
+> `auth-2fa-trust-recovery`（新建，无迁移前目录，2026-11-08）、
+> `campus-small-parity`（新建，无迁移前目录，2026-12-14）。
 
 ## 进度总览
 
@@ -44,7 +45,8 @@
 | 22 | learning-detail | `specs/learning-detail/` | 56/56 | ✅ 完成（含 T036–T056 评审修复与真机下载/导出走查） | 课程三分组聚合 + 严格拉取/失败重试；通知正文；资料带会话 WebView 预览 + 私有目录下载；下载扩展名按服务端类型修正，已下载可打开/另存为/删除；`ManualDeadlineStore` 学习页/首页/AI 同源 |
 | 23 | schedule-personal-events | `specs/schedule-personal-events/` | 35/35 | ✅ 完成（build + 模拟器 UI 验证）：PersonalEventStore 持久化 + ScheduleManager 门面 + 日程页增删改查/详情/删除确认 + 选中日合并列表 + 首页合并展示 + AI 工具委托；四个用户故事 UI 验证通过（US1 首轮失败后修复表单默认时间与选择器即时刷新，复验全通过）；跨进程重启条目保留 | 个人日程 Preferences 持久化（`@campusos/personal_events`）单一数据模型；UI/AI 均经 `ScheduleManager` 门面；演示/真实模式均生效 |
 | 24 | auth-2fa-trust-recovery | `specs/auth-2fa-trust-recovery/` | 60/60 | ✅ 完成（T001–T045 首轮实现+验证；T046–T054 评审返修；T055–T059 二次评审小修；T060 三次评审收尾小修：2FA 重挂载错误码恢复开关、AuthManager 状态机不变量、`reset2FAState`、删除硬编码 2FA 提示与死代码；T046–T060 后已重新 build + deploy，Smoke PASS；真实 2FA/名额场景仍需上机走查） | 2FA 信任登记门控（仅勾选信任才 `SAVE_FINGER`；经 2FA 路径落盘=勾选+登记成功，无 2FA 主登录=勾选即落盘）；登记失败/名额满不中断认证、只带警告不落盘；roam/learn 内二轮 2FA 最多续 1 轮（T048 续链语义：验证码本身失败可重试、被接受后的失败不诱导重试）；警告全流程累积不丢（T046）+ 稳定错误码映射 i18n（T047/T053/T060 重挂载按码恢复）+ 2FA 验证失败停留 2FA 视图（T051）+ 日志脱敏（T052）；TOTP 动作区分；2FA 判定收紧为中文「二次认证」标记（`AuthGuards`）；`runAuthGuardTests()` 启动自检 |
-| — | **合计** | 24 个 feature | **560 / 560** | **100%** | 任务闭环；功能边界见下节 |
+| 25 | campus-small-parity | `specs/campus-small-parity/` | 20/22 | 🟡 实现完成（T001–T020；arkts_check 0 error + build 成功；reviewer 首轮阻断（ForEach 键复用 ×2）与警告/建议修复后复核 PASS；T021–T022 验证阶段待独立验证会话） | T07：天气详情页（当前/12 项逐小时/3 天逐日/2×2 出行指标，独立缓存 + 演示零请求）+ 首页副标题「详情」入口；`fetchGrades(graduate)` 本科/研究生分段切换（分学段 yyfwid/URL/列位，GPA 口径不变，演示双学段 mock）；宿舍健康打卡/报修 WebView 入口（id-roam + learn/id/webvpn 三域 Cookie、失败取消/继续进入、演示零请求） |
+| — | **合计** | 25 个 feature | **580 / 582** | **99.7%** | 任务闭环；功能边界见下节 |
 
 > 旧口径（`376/385`、各 feature 的 `30/30` 等）与当前 `tasks.md` 不一致，已废弃。
 > `schedule-interaction` 已于 2026-10-19 提交（`11af855`），其任务计数已纳入本表。
@@ -62,7 +64,7 @@
 - **AI 治理 UI**：AI 权限页、AI 操作记录（审计）页已交付（ai-governance，2026-10-22）；智能监控页、AI 记忆管理入口未交付。
 - **AI 治理存储异常**：审计/权限仓库读取失败时不覆盖历史（审计只读不写、可重试）；权限仓库按 fail-open 处理（工具仍可用，页面提示不可用），需清除应用数据恢复；权限页在失败态仍显示 28/28，属已知 UX 边界。
 - **学习详情**：课程详情无聚合、通知正文不单独抓取、资料下载按钮无动作、手动 DDL 不持久化。
-- **其他**：天气详情页、成绩研究生切换、健康打卡/报修入口、缓存新鲜度页、本地通知接入未迁移。
+- **其他**：缓存新鲜度页、本地通知接入未迁移（天气详情页、成绩研究生切换、健康打卡/报修入口已在 campus-small-parity/T07 实现，待独立验证会话 formal verify）。
 
 ### 2. RN 服务层已有、但 UI/AI 未暴露（鸿蒙未跟进）
 

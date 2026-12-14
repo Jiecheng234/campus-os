@@ -93,6 +93,9 @@ struct Index {
   }
 
   private activeBackOwner(): string {
+    if (this.currentIndex === 0) {
+      return BackOwner.HOME;
+    }
     if (this.currentIndex === 1) {
       return BackOwner.LEARNING;
     }

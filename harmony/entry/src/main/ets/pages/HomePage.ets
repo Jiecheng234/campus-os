@@ -12,8 +12,10 @@ import { getTodayCourses, getBriefingMetrics, getGreeting,
 import { getHomeworkList, HomeworkItem } from './LearningData';
 import { SessionManager } from '../services/auth/SessionManager';
 import { CampusCourse, CampusDataService, CampusHomework, CampusNotification, ScheduleEvent } from '../services/campus/CampusDataService';
-import { fetchHomeWeather, buildWeatherSubtitle, HomeWeather } from '../services/campus/WeatherService';
+import { fetchHomeWeather, buildWeatherSubtitle, HomeWeather, buildDemoHomeWeather } from '../services/campus/WeatherService';
 import { emitNavigate, NavTarget } from '../state/UiEvents';
+import { BackDispatcher, BackOwner, BackHandler } from '../state/BackDispatcher';
+import { WeatherDetailPage } from './WeatherDetailPage';
 import { AuthManager } from '../state/AuthManager';
 import { StateManager } from '../state/StateManager';
 import { Log } from '../utils/Logger';
@@ -226,6 +228,15 @@ export struct HomePage {
   @State personalEvents: PersonalEvent[] = [];
   /** 个人日程变更信号：日程页/AI 写入后首页即时重载合并列表 */
   @StorageLink('personalEventsTick') @Watch('onPersonalEventsTick') personalEventsTick: number = 0;
+  /** 天气详情全屏子视图（T07；系统返回经 BackDispatcher HOME 归属关闭） */
+  @State @Watch('onWeatherDetailChange') showWeatherDetail: boolean = false;
+  private weatherDetailBackHandler: BackHandler = (): boolean => {
+    if (this.showWeatherDetail) {
+      this.showWeatherDetail = false;
+      return true;
+    }
+    return false;
+  };
   private storeSubId: number = -1;
 
   aboutToAppear(): void {
@@ -294,14 +305,39 @@ export struct HomePage {
       ManualDeadlineStore.unsubscribe(this.storeSubId);
       this.storeSubId = -1;
     }
+    BackDispatcher.remove(this.weatherDetailBackHandler);
   }
 
   private isRealMode(): boolean {
     return AuthManager.isLoggedIn() && !StateManager.isDemoMode();
   }
 
-  /** 天气与登录无关（Open-Meteo 公共 API），演示/真实模式均加载 */
+  /** 天气详情打开/关闭时维护系统返回处理器（首页 Tab 归属 HOME） */
+  private onWeatherDetailChange(): void {
+    if (this.showWeatherDetail) {
+      BackDispatcher.push(BackOwner.HOME, this.weatherDetailBackHandler);
+    } else {
+      BackDispatcher.remove(this.weatherDetailBackHandler);
+    }
+  }
+
+  private openWeatherDetail(): void {
+    this.showWeatherDetail = true;
+  }
+
+  private closeWeatherDetail(): void {
+    this.showWeatherDetail = false;
+  }
+
+  /**
+   * 真实模式拉取 Open-Meteo 首页精简天气；
+   * 演示模式零请求：使用内置示例天气（T07 验收：演示模式零请求）。
+   */
   private async loadWeather(): Promise<void> {
+    if (!this.isRealMode()) {
+      this.weatherSubtitle = buildWeatherSubtitle(buildDemoHomeWeather());
+      return;
+    }
     try {
       const w: HomeWeather = await fetchHomeWeather(false);
       this.weatherSubtitle = buildWeatherSubtitle(w);
@@ -635,6 +671,11 @@ export struct HomePage {
   }
 
   build() {
+    if (this.showWeatherDetail) {
+      WeatherDetailPage({
+        onBack: () => { this.closeWeatherDetail(); },
+      })
+    } else {
     Scroll() {
       Column() {
         SafeTop()
@@ -644,7 +685,10 @@ export struct HomePage {
           ScreenHeader({
             eyebrow: `${this.tr(getGreeting())} · ${getDateString()}`,
             title: this.tr('home.title'),
-            subtitle: this.weatherSubtitle
+            subtitle: this.weatherSubtitle.length > 0
+              ? `${this.weatherSubtitle} · ${this.tr('home.weatherDetails')}`
+              : '',
+            onSubtitleClick: () => { this.openWeatherDetail(); }
           })
         }
         .width('100%')
@@ -825,5 +869,6 @@ export struct HomePage {
         this.ensureManualDdlSubscription();
       }
     })
+    }
   }
 }

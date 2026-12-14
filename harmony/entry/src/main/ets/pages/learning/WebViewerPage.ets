@@ -25,8 +25,14 @@ export struct WebViewerPage {
   @StorageLink('locale') locale: string = 'zh';
   /** 预览地址（父页面传入，构造后不变） */
   url: string = '';
-  /** 外部可覆盖的标题（空串回退 i18n 默认标题） */
-  title: string = '';
+  /** 外部可覆盖的标题（空串回退 i18n 默认标题）；@Prop 使语言切换时随父组件刷新 */
+  @Prop title: string = '';
+  /**
+   * 额外同步 webvpn.tsinghua.edu.cn 域 Cookie（宿舍健康打卡/报修等 webvpn 域页面）。
+   * 默认 false：仅同步 learn / id 域（保持学习资料预览既有行为）；
+   * 为 true 时 learn + id + webvpn 三域一并同步（对齐 RN InAppViewer）。
+   */
+  includeWebvpnCookies: boolean = false;
   /** 加载进度（0~100） */
   @State progress: number = 0;
   /** 主资源加载失败（覆盖层 + 重试） */
@@ -35,6 +41,14 @@ export struct WebViewerPage {
 
   private tr(key: string): string {
     return I18n.t(key, this.locale);
+  }
+
+  /** 加载前同步会话 Cookie：learn/id 始终同步；按开关补同步 webvpn 域 */
+  private syncCookies(): void {
+    SessionManager.getCampusDataService().syncLearnCookiesForWebView();
+    if (this.includeWebvpnCookies) {
+      SessionManager.getCampusDataService().syncWebvpnCookiesForWebView();
+    }
   }
 
   aboutToAppear(): void {
@@ -77,8 +91,8 @@ export struct WebViewerPage {
               return;
             }
             try {
-              // 加载前把 learn 域会话 Cookie 同步进 ArkWeb（Cookie 管理 + Web 组件 Cookie 分池存储）
-              SessionManager.getCampusDataService().syncLearnCookiesForWebView();
+              // 加载前把会话 Cookie 同步进 ArkWeb（Cookie 管理 + Web 组件 Cookie 分池存储）
+              this.syncCookies();
               this.controller.loadUrl(this.url);
             } catch (e) {
               // 加载入口异常：直接展示可重试失败覆盖层，避免空白页无出口
@@ -158,7 +172,7 @@ export struct WebViewerPage {
     this.progress = 0;
     this.loadFailed = false;
     // 重试前重新同步 Cookie（会话可能在失败期间刷新过）
-    SessionManager.getCampusDataService().syncLearnCookiesForWebView();
+    this.syncCookies();
     try {
       this.controller.refresh();
     } catch (e) {

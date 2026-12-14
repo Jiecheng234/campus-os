@@ -11,6 +11,7 @@ export type BackHandler = () => boolean;
 
 /** 持有子页面的标签页归属 */
 export enum BackOwner {
+  HOME = 'home',
   LEARNING = 'learning',
   CAMPUS = 'campus',
   SETTINGS = 'settings',

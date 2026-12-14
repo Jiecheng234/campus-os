@@ -10,8 +10,12 @@ import { SessionManager } from '../../services/auth/SessionManager';
 import { CampusDataService, EleRemainder, EleRoomInfo } from '../../services/campus/CampusDataService';
 import { AuthManager } from '../../state/AuthManager';
 import { StateManager } from '../../state/StateManager';
+import { BackDispatcher, BackOwner, BackHandler } from '../../state/BackDispatcher';
 import { LaundryPage } from './LaundryPage';
+import { WebViewerPage } from '../learning/WebViewerPage';
+import { DORM_HEALTH_URL } from '../../services/WebvpnConstants';
 import { I18n } from '../../utils/I18n';
+import { Log } from '../../utils/Logger';
 
 /** 缴费记录列名（对齐原项目 RECORD_COLUMNS）；存 i18n 键，展示时经 tr() 本地化 */
 const RECORD_COLUMN_KEYS: string[] = [
@@ -55,6 +59,19 @@ export struct DormitoryPage {
   onBack: () => void = () => {};
   /** 页内切换：洗衣机子页（返回回到电费视图） */
   @State showLaundry: boolean = false;
+  /** 页内切换：健康打卡/报修 WebView（真实模式 id-roam 成功后打开） */
+  @State @Watch('onHealthWebChange') showHealthWeb: boolean = false;
+  /** 健康入口会话激活中（防重复点击） */
+  @State healthOpening: boolean = false;
+  /** 页面已销毁：避免 await 返回后对已卸载组件更新状态/弹窗/注册返回处理器 */
+  private disposed: boolean = false;
+  private healthBackHandler: BackHandler = (): boolean => {
+    if (this.showHealthWeb) {
+      this.showHealthWeb = false;
+      return true;
+    }
+    return false;
+  };
   /** 语言订阅：新增可见文案走 i18n（语言切换即时重渲染） */
   @StorageLink('locale') locale: string = 'zh';
   @State remainderText: string = '—';
@@ -71,6 +88,71 @@ export struct DormitoryPage {
       this.load();
     } else {
       this.applyMock();
+    }
+  }
+
+  aboutToDisappear(): void {
+    this.disposed = true;
+    BackDispatcher.remove(this.healthBackHandler);
+  }
+
+  /** 健康打卡/报修 WebView 打开时注册系统返回处理器（优先关 WebView，不直接退出宿舍页） */
+  private onHealthWebChange(): void {
+    if (this.showHealthWeb) {
+      BackDispatcher.push(BackOwner.CAMPUS, this.healthBackHandler);
+    } else {
+      BackDispatcher.remove(this.healthBackHandler);
+    }
+  }
+
+  /** 健康打卡/报修入口：演示模式零请求拦截；真实模式先建立宿舍健康子系统会话再打开 WebView */
+  private openHealthEntry(): void {
+    if (!this.isReal) {
+      this.getUIContext().getPromptAction().showToast({
+        message: this.tr('campus.dormitory.healthDemo'),
+        duration: 2000,
+      });
+      return;
+    }
+    if (this.healthOpening) {
+      return;
+    }
+    this.healthOpening = true;
+    this.prepareHealthSession();
+  }
+
+  private async prepareHealthSession(): Promise<void> {
+    try {
+      const service: CampusDataService = SessionManager.getCampusDataService();
+      await service.ensureDormHealthWebSession();
+      if (this.disposed) {
+        return;
+      }
+      this.healthOpening = false;
+      this.showHealthWeb = true;
+    } catch (e) {
+      if (this.disposed) {
+        return;
+      }
+      this.healthOpening = false;
+      Log.i('Dormitory', 'HEALTH_SESSION ex=%{public}s', e instanceof Error ? e.message : String(e));
+      // 对齐原项目 CampusEntryScreen：子系统会话激活失败可取消或继续进入
+      this.getUIContext().showAlertDialog({
+        title: this.tr('campus.dormitory.healthSessionFailed'),
+        message: this.tr('campus.dormitory.healthSessionFailedMsg'),
+        primaryButton: {
+          value: this.tr('common.cancel'),
+          action: (): void => {},
+        },
+        secondaryButton: {
+          value: this.tr('campus.dormitory.healthContinue'),
+          action: (): void => {
+            if (!this.disposed) {
+              this.showHealthWeb = true;
+            }
+          },
+        },
+      });
     }
   }
 
@@ -196,6 +278,15 @@ export struct DormitoryPage {
   }
 
   build() {
+    if (this.showHealthWeb) {
+      // 健康打卡 / 报修 WebView 子层（WebViewerPage 自带 SafeTop + DetailHeader + 失败重试）
+      WebViewerPage({
+        onBack: () => { this.showHealthWeb = false; },
+        url: DORM_HEALTH_URL,
+        title: this.tr('campus.dormitory.healthTitle'),
+        includeWebvpnCookies: true,
+      })
+    } else {
     Column() {
       SafeTop()
 
@@ -339,6 +430,44 @@ export struct DormitoryPage {
             .margin({ left: 16, right: 16 })
           }
 
+          // 宿舍服务系统（健康打卡 / 报修与公告）入口
+          Row({ space: Space.sm }) {
+            Column({ space: 4 }) {
+              Text(this.tr('campus.dormitory.healthEntry'))
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Theme.text)
+              Text(this.healthOpening
+                ? this.tr('campus.dormitory.healthOpening')
+                : this.tr('campus.dormitory.healthEntrySub'))
+                .fontSize(12)
+                .fontColor(Theme.textMuted)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            if (this.healthOpening) {
+              LoadingProgress()
+                .width(20)
+                .height(20)
+                .color(Theme.primary)
+            } else {
+              Text('›')
+                .fontSize(22)
+                .fontWeight(FontWeight.Lighter)
+                .fontColor(Theme.textMuted)
+            }
+          }
+          .width('100%')
+          .constraintSize({ maxWidth: '100%' })
+          .alignItems(VerticalAlign.Center)
+          .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+          .borderRadius(Theme.cardRadius)
+          .backgroundColor(Theme.surface)
+          .border({ width: 1, color: Theme.borderSubtle })
+          .margin({ left: 16, right: 16, top: 16 })
+          .onClick(() => { this.openHealthEntry(); })
+
           // 去充值（充值链不迁移，提示走网页）
           Button(this.tr('campus.dormitory.topUp'))
             .width('100%')
@@ -367,5 +496,6 @@ export struct DormitoryPage {
     .width('100%')
     .height('100%')
     .backgroundColor(Theme.background)
+    }
   }
 }

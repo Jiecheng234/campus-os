@@ -91,6 +91,7 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
   'home.weekday5': { zh: '五', en: 'Fri' },
   'home.weekday6': { zh: '六', en: 'Sat' },
   'home.weatherUnavailable': { zh: '海淀 · 天气暂不可用', en: 'Haidian · Weather unavailable' },
+  'home.weatherDetails': { zh: '详情', en: 'Details' },
   'home.syncAction': { zh: '同步校园数据', en: 'Sync campus data' },
   'home.syncing': { zh: '同步中...', en: 'Syncing…' },
   'home.syncDone': { zh: '已同步 {n} 门课程', en: 'Synced {n} courses' },
@@ -149,7 +150,7 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
   'campus.petest.title': { zh: '体测成绩', en: 'Fitness test' },
   'campus.petest.subtitle': { zh: '查看体测结果', en: 'View fitness results' },
   'campus.dormitory.title': { zh: '宿舍服务', en: 'Dormitory' },
-  'campus.dormitory.subtitle': { zh: '电费 · 洗衣机', en: 'Power · laundry' },
+  'campus.dormitory.subtitle': { zh: '电费 · 洗衣机 · 健康打卡', en: 'Power · laundry · health' },
   'campus.dormitory.tabPower': { zh: '电费', en: 'Power' },
   'campus.dormitory.tabLaundry': { zh: '洗衣机', en: 'Laundry' },
   'campus.finance.title': { zh: '财务缴费', en: 'Payments' },
@@ -1164,6 +1165,8 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
   'campus.grades.gpaShort': { zh: '绩点 {n}', en: 'GPA {n}' },
   'campus.grades.credits': { zh: '{n} 学分', en: '{n} cr' },
   'campus.grades.courseMeta': { zh: '{c} 学分 · 绩点 {p}', en: '{c} cr · GPA {p}' },
+  'campus.grades.tabUndergrad': { zh: '本科生', en: 'Undergraduate' },
+  'campus.grades.tabGraduate': { zh: '研究生', en: 'Graduate' },
 
   // ── 占位页（common.placeholder.*，PlaceholderPage）──
   'common.placeholder.defaultTitle': { zh: '页面', en: 'Page' },
@@ -1293,6 +1296,29 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
   'campus.dormitory.colAfter': { zh: '充值后', en: 'After' },
   'campus.dormitory.colOperator': { zh: '操作员', en: 'Operator' },
   'campus.dormitory.colNote': { zh: '备注', en: 'Note' },
+  'campus.dormitory.healthEntry': { zh: '健康打卡 / 报修', en: 'Health check & repair' },
+  'campus.dormitory.healthEntrySub': {
+    zh: '宿舍服务系统 · 健康打卡、报修与公告',
+    en: 'Dormitory service portal · check-in, repairs, notices'
+  },
+  'campus.dormitory.healthTitle': { zh: '宿舍服务系统', en: 'Dormitory Service Portal' },
+  'campus.dormitory.healthDemo': {
+    zh: '演示模式下不可打开宿舍服务网页',
+    en: 'Dormitory pages are unavailable in demo mode'
+  },
+  'campus.dormitory.healthOpening': {
+    zh: '正在建立宿舍服务会话…',
+    en: 'Starting dormitory session…'
+  },
+  'campus.dormitory.healthSessionFailed': {
+    zh: '子系统会话激活失败',
+    en: 'Failed to start subsystem session'
+  },
+  'campus.dormitory.healthSessionFailedMsg': {
+    zh: '可继续进入，但页面可能需要重新登录。',
+    en: 'You can continue, but the page may ask you to sign in again.'
+  },
+  'campus.dormitory.healthContinue': { zh: '继续进入', en: 'Continue' },
 
   // ── 支付基础设施（payment.*，T02）──
   'payment.error.invalidCode': { zh: '支付码无效，请重试', en: 'Payment code is invalid. Please try again.' },
@@ -1423,6 +1449,84 @@ const SETTINGS_DICTIONARY: Record<string, I18nEntry> = {
   'learning.ddl.timeInvalid': { zh: '时间格式应为 HH:mm', en: 'Time should be HH:mm' },
   'learning.ddl.saveFailed': { zh: '保存失败，请重试', en: 'Save failed. Please retry' },
   'learning.ddl.deleteFailed': { zh: '删除失败，请重试', en: 'Delete failed. Please retry' },
+
+  // ── 天气详情（weather.*，WeatherDetailPage / WeatherService；T07）──
+  'weather.detail.title': { zh: '海淀天气', en: 'Haidian Weather' },
+  'weather.location': { zh: '北京市海淀区', en: 'Haidian, Beijing' },
+  'weather.loading': { zh: '正在更新天气', en: 'Updating weather' },
+  'weather.unavailable': { zh: '天气暂不可用', en: 'Weather unavailable' },
+  'weather.loadFailedMessage': {
+    zh: '请检查网络连接后重试',
+    en: 'Check your connection and try again'
+  },
+  'weather.updatedAt': { zh: '更新于 {time}', en: 'Updated {time}' },
+  'weather.updatedJustNow': { zh: '刚刚更新', en: 'Updated just now' },
+  'weather.now': { zh: '现在', en: 'Now' },
+  'weather.hourly': { zh: '小时预报', en: 'Hourly Forecast' },
+  'weather.nextDays': { zh: '未来几天', en: 'Next Days' },
+  'weather.dailyHint': {
+    zh: '右侧为当天任一时段的最高降水概率，不代表当前或全天都下雨。',
+    en: 'Right side shows the highest rain probability at any point that day, not current or all-day rain.'
+  },
+  'weather.metrics': { zh: '出行指标', en: 'Campus Metrics' },
+  'weather.uv': { zh: '紫外线', en: 'UV' },
+  'weather.humidity': { zh: '湿度', en: 'Humidity' },
+  'weather.feelsLike': { zh: '体感', en: 'Feels Like' },
+  'weather.wind': { zh: '风速', en: 'Wind' },
+  'weather.uvStrong': { zh: '偏强', en: 'Strong' },
+  'weather.uvModerate': { zh: '适中', en: 'Moderate' },
+  'weather.rainMax': { zh: '最高 {n}%', en: 'max {n}%' },
+  'weather.rainPending': { zh: '短时降水待更新', en: 'Short-term rain pending' },
+  'weather.rainNone': { zh: '未来短时内基本无降水', en: 'Little rain expected soon' },
+  'weather.rainShortTerm': { zh: '未来 3 小时降水 {n}%', en: '{n}% rain in the next 3h' },
+  'weather.footer': {
+    zh: 'Open-Meteo · 今日最高降水概率 {n}%（非当前）',
+    en: 'Open-Meteo · Daily max rain probability {n}% (not current)'
+  },
+  'weather.demoHint': { zh: '演示数据 · 登录后显示真实天气', en: 'Demo data · Sign in for live weather' },
+  'weather.weekday0': { zh: '周日', en: 'Sun' },
+  'weather.weekday1': { zh: '周一', en: 'Mon' },
+  'weather.weekday2': { zh: '周二', en: 'Tue' },
+  'weather.weekday3': { zh: '周三', en: 'Wed' },
+  'weather.weekday4': { zh: '周四', en: 'Thu' },
+  'weather.weekday5': { zh: '周五', en: 'Fri' },
+  'weather.weekday6': { zh: '周六', en: 'Sat' },
+  'weather.cond.unknown': { zh: '天气未知', en: 'Unknown' },
+  'weather.cond.clear': { zh: '晴', en: 'Clear' },
+  'weather.cond.partlyCloudy': { zh: '多云', en: 'Partly cloudy' },
+  'weather.cond.overcast': { zh: '阴', en: 'Overcast' },
+  'weather.cond.fog': { zh: '雾', en: 'Fog' },
+  'weather.cond.drizzle': { zh: '小雨', en: 'Drizzle' },
+  'weather.cond.rain': { zh: '有雨', en: 'Rain' },
+  'weather.cond.heavyRain': { zh: '大雨', en: 'Heavy rain' },
+  'weather.cond.freezingRain': { zh: '冻雨', en: 'Freezing rain' },
+  'weather.cond.snow': { zh: '降雪', en: 'Snow' },
+  'weather.cond.thunderstorm': { zh: '雷阵雨', en: 'Thunderstorm' },
+  'weather.cond.variable': { zh: '天气多变', en: 'Variable' },
+  'weather.advice.rain': {
+    zh: '带伞，优先走室内连廊或近路。',
+    en: 'Carry an umbrella and prefer indoor routes.'
+  },
+  'weather.advice.hot': {
+    zh: '适合把复习安排在有空调、补水方便的地方。',
+    en: 'Plan study blocks near water and shade.'
+  },
+  'weather.advice.cold': {
+    zh: '早课和夜间出门注意加衣。',
+    en: 'Add a warm layer before early classes.'
+  },
+  'weather.advice.uv': {
+    zh: '紫外线偏强，户外通勤注意防晒。',
+    en: 'UV is strong; add sunscreen for outdoor walks.'
+  },
+  'weather.advice.wind': {
+    zh: '风力偏大，跨楼通勤预留几分钟。',
+    en: 'Wind is noticeable; leave a few extra minutes between buildings.'
+  },
+  'weather.advice.normal': {
+    zh: '天气适合正常校园通勤。',
+    en: 'Weather looks friendly for normal campus movement.'
+  },
 };
 
 export class I18n {

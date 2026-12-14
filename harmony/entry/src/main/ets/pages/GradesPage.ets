@@ -2,7 +2,7 @@
  * GradesPage — 成绩查询（真实模式：教务 zhjw 成绩单 + GPA；演示模式：内置示例）
  * 按学期分组展示（新 → 旧），组头显示学期绩点（对齐原项目 GradesScreen bySemester）。
  */
-import { Theme, SafeTop, Space, FontSize } from './Theme';
+import { Theme, SafeTop, Space, Radius, FontSize } from './Theme';
 import { DetailHeader } from '../components/Ui';
 import { SessionManager } from '../services/auth/SessionManager';
 import { CampusGrade, GradeReport } from '../services/campus/CampusDataService';
@@ -27,26 +27,42 @@ class SemesterGroup {
   credits: number = 0;
 }
 
-function getMockGrades(): GradeItem[] {
+function rowsToMockGrades(rows: string[][]): GradeItem[] {
   const list: GradeItem[] = [];
-  const rows: string[][] = [
-    ['英语阅读(4)', '2', 'B', '2025—2026 春季', '3.0'],
-    ['物理实验A(1)', '1', 'A', '2025—2026 春季', '4.0'],
-    ['体育(3)', '1', 'A-', '2025—2026 春季', '3.7'],
-    ['高等数学(1)', '4', 'A', '2024—2025 秋季', '4.0'],
-    ['大学物理B(2)', '4', 'A-', '2024—2025 秋季', '3.7'],
-    ['线性代数', '3', 'B+', '2024—2025 秋季', '3.3'],
-  ];
   for (let i: number = 0; i < rows.length; i++) {
     const g: GradeItem = new GradeItem();
     g.name = rows[i][0];
     g.credits = Number(rows[i][1]);
     g.grade = rows[i][2];
     g.semester = rows[i][3];
-    g.point = Number(rows[i][4]);
+    // 'PF' 表示通过制课程：绩点 NaN → 不计入学分绩但计入总学分（对齐真实成绩口径）
+    g.point = rows[i][4] === 'PF' ? NaN : Number(rows[i][4]);
     list.push(g);
   }
   return list;
+}
+
+/** 演示模式：本科生示例成绩 */
+function getMockGrades(): GradeItem[] {
+  return rowsToMockGrades([
+    ['英语阅读(4)', '2', 'B', '2025—2026 春季', '3.0'],
+    ['物理实验A(1)', '1', 'A', '2025—2026 春季', '4.0'],
+    ['体育(3)', '1', 'A-', '2025—2026 春季', '3.7'],
+    ['高等数学(1)', '4', 'A', '2024—2025 秋季', '4.0'],
+    ['大学物理B(2)', '4', 'A-', '2024—2025 秋季', '3.7'],
+    ['线性代数', '3', 'B+', '2024—2025 秋季', '3.3'],
+  ]);
+}
+
+/** 演示模式：研究生示例成绩（含 P/F 通过制课程，用于体现 GPA 口径；学期新 → 旧） */
+function getMockGraduateGrades(): GradeItem[] {
+  return rowsToMockGrades([
+    ['机器学习', '3', 'A', '2025—2026 春季', '4.0'],
+    ['学术道德规范', '1', 'P', '2025—2026 春季', 'PF'],
+    ['高等数值分析', '3', 'A-', '2025—2026 秋季', '3.7'],
+    ['学术英语', '2', 'B+', '2025—2026 秋季', '3.3'],
+    ['科研实践', '2', 'P', '2025—2026 秋季', 'PF'],
+  ]);
 }
 
 function gradeColor(grade: string): string {
@@ -132,29 +148,63 @@ export struct GradesPage {
   @State subtitleCourseCount: number = 0;
   @State loading: boolean = false;
   @State errorText: string = '';
+  /** 培养层次：false=本科生（默认），true=研究生 */
+  @State graduate: boolean = false;
   private isReal: boolean = false;
+  /** 请求序号：快速连续切换时丢弃旧响应，避免覆盖最新学段 */
+  private requestSeq: number = 0;
+  /** 列表数据版本：自增后拼入 ForEach 键，避免切换学段时复用旧节点不刷新 */
+  private dataVersion: number = 0;
 
   aboutToAppear(): void {
     this.isReal = AuthManager.isLoggedIn() && !StateManager.isDemoMode();
     if (this.isReal) {
       this.loadGrades();
     } else {
-      this.applyItems(this.grades);
-      this.subtitleAllCredit = -1;
+      this.applyMock();
     }
   }
 
+  private applyMock(): void {
+    const mock: GradeItem[] = this.graduate ? getMockGraduateGrades() : getMockGrades();
+    this.applyItems(mock);
+    this.subtitleAllCredit = -1;
+    this.subtitleGpaCredit = 0;
+    this.subtitleCourseCount = 0;
+    this.errorText = '';
+    this.loading = false;
+  }
+
   private applyItems(items: GradeItem[]): void {
+    this.dataVersion++;
     this.grades = items;
     this.groups = buildSemesterGroups(items, this.locale);
     this.gpaText = computeGpa(items).toFixed(2);
   }
 
+  /** 切换本科生 / 研究生：演示模式切本地示例（零请求），真实模式按当前学段重载 */
+  private selectAudience(graduate: boolean): void {
+    if (this.graduate === graduate) {
+      return;
+    }
+    this.graduate = graduate;
+    this.errorText = '';
+    if (this.isReal) {
+      this.loadGrades();
+    } else {
+      this.applyMock();
+    }
+  }
+
   private async loadGrades(): Promise<void> {
+    const requestId: number = ++this.requestSeq;
     this.loading = true;
     this.errorText = '';
     try {
-      const report: GradeReport = await SessionManager.getCampusDataService().fetchGrades();
+      const report: GradeReport = await SessionManager.getCampusDataService().fetchGrades(this.graduate);
+      if (requestId !== this.requestSeq) {
+        return;
+      }
       const items: GradeItem[] = [];
       // 倒序：最新学期在前
       for (let i: number = report.courses.length - 1; i >= 0; i--) {
@@ -174,9 +224,23 @@ export struct GradesPage {
       this.subtitleGpaCredit = report.totalCredit;
       this.subtitleCourseCount = items.length;
     } catch (e) {
+      if (requestId !== this.requestSeq) {
+        return;
+      }
+      // 失败时清空上一学段残留数据，避免新学段标签下继续显示旧学段课程/统计
+      this.dataVersion++;
+      this.grades = [];
+      this.groups = [];
+      this.gpaText = '--';
+      this.subtitleAllCredit = 0;
+      this.subtitleGpaCredit = 0;
+      this.subtitleCourseCount = 0;
       this.errorText = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (requestId === this.requestSeq) {
+        this.loading = false;
+      }
     }
-    this.loading = false;
   }
 
   @Builder SemesterHeader(group: SemesterGroup) {
@@ -242,6 +306,28 @@ export struct GradesPage {
 
       Divider().color(Theme.divider)
 
+      // 本科生 / 研究生分段切换（对齐原项目 GradesScreen SegmentedControl）
+      Row({ space: Space.xs }) {
+        Text(this.tr('campus.grades.tabUndergrad'))
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.graduate ? Theme.textSecondary : Theme.textInvert)
+          .padding({ left: Space.md, right: Space.md, top: 6, bottom: 6 })
+          .borderRadius(Radius.pill)
+          .backgroundColor(this.graduate ? Theme.surfaceAlt : Theme.primary)
+          .onClick(() => { this.selectAudience(false); })
+        Text(this.tr('campus.grades.tabGraduate'))
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.graduate ? Theme.textInvert : Theme.textSecondary)
+          .padding({ left: Space.md, right: Space.md, top: 6, bottom: 6 })
+          .borderRadius(Radius.pill)
+          .backgroundColor(this.graduate ? Theme.primary : Theme.surfaceAlt)
+          .onClick(() => { this.selectAudience(true); })
+      }
+      .width('100%')
+      .padding({ left: Space.md, right: Space.md, top: Space.sm, bottom: Space.sm })
+
       // GPA 汇总
       Column() {
         Text(this.subtitleAllCredit >= 0
@@ -304,10 +390,10 @@ export struct GradesPage {
               ListItem() {
                 this.GradeRow(item)
               }
-            }, (item: GradeItem) => item.semester + '|' + item.name)
+            }, (item: GradeItem) => this.dataVersion.toString() + '|' + item.semester + '|' + item.name)
           }
           .divider({ strokeWidth: 0.5, color: Theme.divider })
-        }, (group: SemesterGroup) => group.semester)
+        }, (group: SemesterGroup) => this.dataVersion.toString() + '|' + group.semester)
       }
       .width('100%')
       .layoutWeight(1)

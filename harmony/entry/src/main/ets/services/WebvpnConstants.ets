@@ -24,6 +24,11 @@ export const ID_LOGIN_URL: string = `${ID_HOST_URL}/do/off/ui/auth/login/check`;
 export const DOUBLE_AUTH_URL: string = `${ID_HOST_URL}/b/doubleAuth/login`;
 export const SAVE_FINGER_URL: string = `${ID_HOST_URL}/b/doubleAuth/personal/saveFinger`;
 export const INFO_PORTAL_YYFWID: string = '10000ea055dd8d81d09d5a1ba55d39ad';
+/** 宿舍健康（健康打卡/报修）子系统 id-roam payload（对齐原项目 SUBSYSTEM_YYFWID.dormHealth） */
+export const DORM_HEALTH_YYFWID: string = '0a993de7e533cd43a594459abdcab27d/0';
+/** 宿舍服务系统入口（健康打卡、报修与公告；注意 webvpn 路径为 /https/<token>） */
+export const DORM_HEALTH_URL: string =
+  'https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421fdb94c852f3f6555301c9aa596522b20e7a45e0b22fda391/weixin/weixin_user_authenticate.aspx';
 export const LEARN_BASE: string = 'https://learn.tsinghua.edu.cn';
 export const LEARN_AUTH_ROAM: string = `${LEARN_BASE}/b/j_spring_security_thauth_roaming_entry`;
 export const LEARN_STUDENT_HOME: string = `${LEARN_BASE}/f/wlxt/index/course/student/`;

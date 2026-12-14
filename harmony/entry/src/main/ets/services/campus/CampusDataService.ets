@@ -33,6 +33,7 @@ import { decodeBase64 } from '../../utils/CryptoUtils';
 import { gb2312PercentEncode } from '../../utils/EncodingUtils';
 import { parseDeadlineMs } from '../../utils/DeadlineFormat';
 import { webview } from '@kit.ArkWeb';
+import { DORM_HEALTH_YYFWID } from '../WebvpnConstants';
 
 const LEARN_BASE: string = 'https://learn.tsinghua.edu.cn';
 const SCHEDULE_BASE: string = 'https://webvpn.tsinghua.edu.cn/http/77726476706e69737468656265737421eaff4b8b69336153301c9aa596522b20bc86e6e559a9b290';
@@ -49,6 +50,9 @@ const ELE_RECHARGE_URL: string = 'https://webvpn.tsinghua.edu.cn/http/' + ELE_TO
 const ELE_PAY_RECORD_URL: string = 'https://webvpn.tsinghua.edu.cn/http/' + ELE_TOKEN + '/Netweb_List/netweb_ele_pay_record.aspx';
 /** 电费子系统 id-roam payload（对齐原项目 SUBSYSTEM_YYFWID.dormElectricity） */
 const ELE_YYFWID: string = '0a993de7e533cd43a594459abdcab27d/1';
+/** 成绩漫游 yyfwid（对齐原项目 grades.ts：本科 / 研究生） */
+const BKS_REPORT_YYFWID: string = 'B7EF0ADF9406335AD7905B30CD7B49B1';
+const YJS_REPORT_YYFWID: string = 'E35232808C08C8C5F199F13BF6B7F5D0';
 
 function pad2(n: number): string {
   return n < 10 ? '0' + String(n) : String(n);
@@ -820,12 +824,16 @@ export class CampusDataService {
   public currentSemester: string = '';
   private registrarRoamEnsured: boolean = false;
   private gradesRoamEnsured: boolean = false;
+  /** 研究生成绩漫游是否已确保（与本科 yyfwid 不同，标志独立） */
+  private gradesYjsRoamEnsured: boolean = false;
   /** 空教室子系统（zhjw 漫游）会话是否已确保 */
   private classroomRoamEnsured: boolean = false;
   /** 体测子系统会话是否已确保 */
   private petestRoamEnsured: boolean = false;
   /** 电费子系统会话是否已通过 id-roam 建立 */
   private eleSessionEnsured: boolean = false;
+  /** 宿舍健康（健康打卡/报修）子系统会话是否已通过 id-roam 建立 */
+  private dormHealthSessionEnsured: boolean = false;
   /** 课表拉取状态：'unknown' 未拉过 / 'ok' JSONP 正常（可能为空）/ 'error' 拿到非 JSONP（会话失效等） */
   public scheduleStatus: string = 'unknown';
   /** 当前学期首日（YYYY-MM-DD，learn getCurrentAndNextSemester result.kssj），周数计算用 */
@@ -845,9 +853,11 @@ export class CampusDataService {
     this.learnReady = false;
     this.registrarRoamEnsured = false;
     this.gradesRoamEnsured = false;
+    this.gradesYjsRoamEnsured = false;
     this.classroomRoamEnsured = false;
     this.petestRoamEnsured = false;
     this.eleSessionEnsured = false;
+    this.dormHealthSessionEnsured = false;
     this.scheduleStatus = 'unknown';
     this.semesterFirstDay = '';
     this.currentSemester = '';
@@ -996,18 +1006,26 @@ export class CampusDataService {
     }
   }
 
-  /** 成绩域激活（原项目 BKS_REPORT_YYFWID，与课表漫游是不同 yyfwid） */
-  private async ensureGradesRoam(): Promise<void> {
-    if (this.gradesRoamEnsured) {
+  /**
+   * 成绩域激活（与课表漫游是不同 yyfwid）：
+   * 本科 BKS_REPORT_YYFWID / 研究生 YJS_REPORT_YYFWID，已确保标志按学段独立缓存。
+   */
+  private async ensureGradesRoam(graduate: boolean): Promise<void> {
+    if (graduate ? this.gradesYjsRoamEnsured : this.gradesRoamEnsured) {
       return;
     }
-    let ok: boolean = await this.roamByYyfwid('B7EF0ADF9406335AD7905B30CD7B49B1');
+    const yyfwid: string = graduate ? YJS_REPORT_YYFWID : BKS_REPORT_YYFWID;
+    let ok: boolean = await this.roamByYyfwid(yyfwid);
     if (!ok) {
       await this.forceSessionRefreshOnce();
-      ok = await this.roamByYyfwid('B7EF0ADF9406335AD7905B30CD7B49B1');
+      ok = await this.roamByYyfwid(yyfwid);
     }
     if (ok) {
-      this.gradesRoamEnsured = true;
+      if (graduate) {
+        this.gradesYjsRoamEnsured = true;
+      } else {
+        this.gradesRoamEnsured = true;
+      }
     }
   }
 
@@ -1240,16 +1258,20 @@ export class CampusDataService {
 
   /**
    * 成绩单（教务 zhjw HTML 表格，对齐原项目 grades.ts fetchGradeReport）：
-   * 漫游 yyfwid=B7EF0ADF... → GET cj.cjCjbAll.do?m=bks_cjdcx&cjdlx=zw&flag=di1 → 解析表格。
-   * 列取值按 cheerio 子节点序（含标签间文本节点）：childText(tr, 3/5/7/9/11) =
-   * 第 2/3/4/5/6 个 td = 课程名/学分/等级/绩点/学期；首行为表头跳过（slice(1)）。
+   * - 本科：yyfwid=BKS → GET cj.cjCjbAll.do?m=bks_cjdcx&cjdlx=zw&flag=di1
+   * - 研究生：yyfwid=YJS → GET cj.cjCjbAll.do?m=yjs_cjdcx&cjdlx=zw（无 flag）
+   * 列取值按 cheerio 子节点序（含标签间文本节点）：本科 3/5/7/9/11，
+   * 研究生 3/5/9/11/13（课名/学分/等级/绩点/学期）；首行为表头跳过（slice(1)）。
+   * GPA 汇总口径（point 为空 → NaN，P/F 课不计学分绩、allCredit 含 P/F）两学段一致。
    */
-  async fetchGrades(): Promise<GradeReport> {
-    await this.ensureGradesRoam();
-    const url: string = SCHEDULE_BASE + '/cj.cjCjbAll.do?m=bks_cjdcx&cjdlx=zw&flag=di1';
+  async fetchGrades(graduate: boolean = false): Promise<GradeReport> {
+    await this.ensureGradesRoam(graduate);
+    const url: string = graduate
+      ? SCHEDULE_BASE + '/cj.cjCjbAll.do?m=yjs_cjdcx&cjdlx=zw'
+      : SCHEDULE_BASE + '/cj.cjCjbAll.do?m=bks_cjdcx&cjdlx=zw&flag=di1';
     const resp: HttpResponse = await this.http.get(url);
-    Log.i('LearnAct', 'GRADES code=%{public}d len=%{public}d head=%{public}s',
-      resp.statusCode, resp.body.length, resp.body.trim().substring(0, 80));
+    Log.i('LearnAct', 'GRADES graduate=%{public}d code=%{public}d len=%{public}d head=%{public}s',
+      graduate ? 1 : 0, resp.statusCode, resp.body.length, resp.body.trim().substring(0, 80));
     if (resp.body.indexOf('time out用户登陆超时或访问内容不存在') >= 0) {
       throw new Error('教务系统会话超时，请重新同步');
     }
@@ -1262,10 +1284,15 @@ export class CampusDataService {
       Log.i('LearnAct', 'GRADES row0=[%{public}s] row1=[%{public}s]',
         allRows[0].join('|').substring(0, 120), allRows[1].join('|').substring(0, 180));
     }
+    // 研究生表比本科表多两列（grade/point/semester 各后移 2 位）
+    const minChildren: number = graduate ? 14 : 12;
+    const gradeIndex: number = graduate ? 9 : 7;
+    const pointIndex: number = graduate ? 11 : 9;
+    const semesterIndex: number = graduate ? 13 : 11;
     const courses: CampusGrade[] = [];
     for (let i: number = 1; i < allRows.length; i++) {
       const children: string[] = allRows[i];
-      if (children.length < 12) {
+      if (children.length < minChildren) {
         continue;
       }
       const name: string = children[3];
@@ -1275,11 +1302,11 @@ export class CampusDataService {
       const g: CampusGrade = new CampusGrade();
       g.name = name;
       g.credit = Number(children[5]) || 0;
-      g.grade = children[7];
+      g.grade = children[gradeIndex];
       // 绩点列为空 → NaN：P/F 课不计入学分绩（对齐原项目 computeGpa 的 isNaN 跳过语义）
-      const pointStr: string = children[9];
+      const pointStr: string = children[pointIndex];
       g.point = pointStr.trim().length > 0 ? Number(pointStr) : NaN;
-      g.semester = children[11];
+      g.semester = children[semesterIndex];
       courses.push(g);
     }
     if (courses.length === 0 && resp.body.indexOf('table1') < 0) {
@@ -2010,6 +2037,24 @@ export class CampusDataService {
     const auth: TsinghuaAuthService = SessionManager.getAuthService();
     await auth.roamIdSubsystem(ELE_YYFWID);
     this.eleSessionEnsured = true;
+  }
+
+  // ============================================================
+  // 宿舍健康打卡 / 报修（WebView 入口前置子系统会话，id-roam '0a993.../0'）
+  // ============================================================
+
+  /**
+   * 建立宿舍健康子系统会话（健康打卡/报修 WebView 打开前调用）。
+   * 失败向上抛出，由页面提示「取消 / 继续进入」（对齐原项目 CampusEntryScreen）。
+   */
+  async ensureDormHealthWebSession(force: boolean = false): Promise<void> {
+    if (this.dormHealthSessionEnsured && !force) {
+      return;
+    }
+    const auth: TsinghuaAuthService = SessionManager.getAuthService();
+    await auth.roamIdSubsystem(DORM_HEALTH_YYFWID);
+    this.dormHealthSessionEnsured = true;
+    Log.i('LearnAct', 'DORM_HEALTH_SESSION ok');
   }
 
   /**

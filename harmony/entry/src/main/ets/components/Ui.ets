@@ -17,6 +17,8 @@ export struct ScreenHeader {
   @Prop title: string = '';
   /** @Prop：父组件 @State 更新时副标题需跟随刷新（天气/周范围等动态副标题） */
   @Prop subtitle: string = '';
+  /** 可选副标题点击回调（如首页天气副标题进入天气详情）；默认空操作不影响既有页面 */
+  onSubtitleClick: () => void = () => {};
   @BuilderParam right: () => void = emptyContent;
 
   build() {
@@ -39,6 +41,7 @@ export struct ScreenHeader {
             .fontSize(FontSize.caption)
             .fontColor(Theme.textMuted)
             .margin({ top: 2 })
+            .onClick(() => { this.onSubtitleClick(); })
         }
       }
       .alignItems(HorizontalAlign.Start)

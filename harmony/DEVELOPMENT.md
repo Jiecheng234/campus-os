@@ -129,7 +129,7 @@ GET  learnStudentHome                   学生首页
 | `fetchHomeworkDetail` | GET `viewCj` 页 HTML 解析 | 作业要求（`div.c55`）+ 附件（`div.list.fujian`），平衡 div 提取 |
 | `fetchScheduleEvents` | `jxmh_out.do?m=bks_jxrl_all` JSONP | 教务 zhjw 域，需先教务激活（见 §7 问题） |
 | `fetchSemesterInfo` | `getCurrentAndNextSemester result.kssj` | 学期首日（周数计算），有缓存 |
-| `fetchGrades` | `cj.cjCjbAll.do?m=bks_cjdcx` HTML 表格 | 漫游 yyfwid 与课表不同；GPA 跳过 P/F（point=NaN） |
+| `fetchGrades` | `cj.cjCjbAll.do?m=bks_cjdcx`（本科）/ `m=yjs_cjdcx`（研究生）HTML 表格 | 漫游 yyfwid 按学段（本科 B7EF0ADF… / 研究生 E3523280…）；研究生列位 3/5/9/11/13；GPA 跳过 P/F（point=NaN），allCredit 含 P/F |
 | `fetchNewsList` | info 门户 `/b/info/xxfb_fg/xnzx/template/more` JSON | `object.dataList`；webvpn csrf；置顶= `yxzd` 含 `1-` |
 
 **learn API 通用规则**：URL 用 `withCsrf(url, csrf)` 拼 `_csrf`；`aoData` 是 `[{"name":"wlkcid","value":"课程id"}]` 的 JSON 字符串，POST urlencoded 提交。
@@ -423,6 +423,13 @@ AI 页从本地 mock 应答升级为**真实 OpenAI 兼容 LLM 流式对话**。
 - **16 色与冲突顺延（US3）**：`SCHEDULE_PALETTE` 8 → 16 组（新增 柠绿/湖蓝/正蓝/靛蓝/洋红/玫红/红/棕，按色相环补齐，浅底 + 深字 + 同系边框，与既有 8 组不重复）；配色改**两段式**——先映射全部块，再 `assignScheduleColorIndexes(titles)`（去重 → 字典序 → `scheduleColorIndexForTitle` 散列基址 → 已占用线性探测下一空闲色）统一回填 `colorIndex`；本周不同课名 ≤16 零撞色、同名同色、未冲突课程跨周稳定；>16 门剩余回落基址并打一次 `COLOR_OVERFLOW` 告警（tag `SchedGrid`）。真实数据与 `getMockBlocks` 演示数据共用 `applyScheduleColors` 同一分配逻辑。
 - **i18n**：新增 `schedule.detail.*` 7 键（zh/en，含 `periodRange` 占位符），复用既有 `schedule.location`/`schedule.day0-6`；无硬编码中文。
 - **已知边界**：非 `@Entry` 组件无 `onPageShow`，"页面重新可见立即重算"由 60s 计时器覆盖（最长 1 分钟滞后）。`scheduleColorIndexForTitle` 保留导出作为散列基址函数（供分配算法与后续复用）。
+
+### 校园小缺口补齐（T07，2026-12-14，`harmony/specs/campus-small-parity/`）
+
+- **天气详情**：`WeatherService.fetchWeatherDetail(forceRefresh)` 请求 Open-Meteo 完整字段（`forecast_days=3`、`timezone=Asia/Shanghai`，独立 30 分钟模块缓存），派生短时降水（当前小时起 3 小时最大，当前有降水并入 100）/今日最高降水/最高紫外线/风速；`weatherConditionKey` / `buildWeatherAdviceKeys` 返回 i18n 键（服务层不新增中文硬编码）；`WeatherDetailPage` 展示当前天气卡、12 项逐小时、3 天逐日、2×2 出行指标与来源页脚；首次失败 StateBlock 重试、已有数据刷新失败保留旧内容；演示模式使用 `buildDemoWeatherDetail()` / `buildDemoHomeWeather()` 零请求。首页 `ScreenHeader` 副标题可点击（新增可选 `onSubtitleClick`）并追加「详情」；`HomePage` 全屏切换详情子视图，`BackDispatcher` 新增 `BackOwner.HOME` 并由 `Index.activeBackOwner()` 在首页 Tab 分发，系统返回关闭详情而非退出应用。
+- **研究生成绩**：`CampusDataService.fetchGrades(graduate = false)`：本科 yyfwid `B7EF0ADF…` + `m=bks_cjdcx&cjdlx=zw&flag=di1` + 列位 3/5/7/9/11（守卫 ≥12）；研究生 yyfwid `E3523280…` + `m=yjs_cjdcx&cjdlx=zw` + 列位 3/5/9/11/13（守卫 ≥14）；`gradesRoamEnsured` / `gradesYjsRoamEnsured` 分学段缓存并在 `resetSessionState()` 复位；GPA 口径不变（point 空串→NaN 跳过、allCredit 含 P/F、totalCredit 不含）。`GradesPage` 顶部「本科生 / 研究生」分段切换，`requestSeq` 防旧响应覆盖新学段，错误重试沿用当前学段；演示模式两学段本地 mock（研究生含 P/F 课程）零请求。
+- **健康打卡 / 报修入口**：`WebvpnConstants` 新增 `DORM_HEALTH_URL`（webvpn `/https/<宿舍 token>/weixin/weixin_user_authenticate.aspx`）与 `DORM_HEALTH_YYFWID`（`0a993…/0`）；`CampusDataService.ensureDormHealthWebSession()` 经 `TsinghuaAuthService.roamIdSubsystem` 建立子系统会话（`dormHealthSessionEnsured` 随 `resetSessionState()` 复位）。`DormitoryPage` 电费视图新增入口卡片：演示模式 toast 零请求；真实模式先激活会话再打开 `WebViewerPage`（`includeWebvpnCookies: true` → learn/id/webvpn 三域 Cookie 先于首请求同步），激活失败弹取消/继续进入（对齐 RN），打开期间 `BackDispatcher` 优先关闭 WebView；`WebViewerPage` 新开关默认 false，学习资料预览行为不变。
+- **已知边界**：本轮实现会话仅完成 `arkts_check`（0 error）+ `devecocli build` 自检，未执行正式 `spec-verify` UI 验证；真实教务研究生报表与宿舍健康页需上机走查；首页天气副标题仍沿用既有中文 `buildWeatherSubtitle`（历史实现，未纳入本次 i18n 改造）。
 
 ### 其他待办
 
