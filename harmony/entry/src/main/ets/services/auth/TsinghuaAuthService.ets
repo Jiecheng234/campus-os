@@ -12,7 +12,8 @@ import { CampusCredentials } from '../../domain/AuthTypes';
 import {
   TrustDeviceOutcome, TwoFactorVerifyStatus, TwoFactorVerifyOutcome,
   isTwoFactorRequiredPage, resolveTwoFactorAction,
-  classifyTrustDeviceResponse, isTrustDeviceJsonBody, parseTwoFactorVerifyResponse
+  classifyTrustDeviceResponse, isTrustDeviceJsonBody, parseTwoFactorVerifyResponse,
+  resolveLearnRoamCallback
 } from './AuthGuards';
 
 /**
@@ -31,7 +32,7 @@ import {
  *        - 含 LOGIN_SUCCESS_MARK        → 成功（设备被信任时跳过 2FA）
  *   6. follow callback href（仅用一次）   建立 WebVPN 会话（重复消费会清会话）
  *   7. roamIdPolicy(INFO_PORTAL_YYFWID)  建立 info 门户会话（校园通用门户漫游）
- *   8. activateLearnSession              learn 域激活（ticket → learnAuthRoam → _csrf）
+ *   8. activateLearnSession              learn 域激活（ticket → ID 登录下发的 learn 回调 → _csrf）
  *   ※ 7/8 内再次出现二次认证（SecondaryTwoFactorError）→ 二轮 2FA 续链，最多 1 轮（FR-011）
  *
  * 【判定标记】（极易错，务必用对）：
@@ -50,7 +51,6 @@ import {
 const LEARN_BASE: string = 'https://learn.tsinghua.edu.cn';
 const ID_BASE_URL: string = 'https://id.tsinghua.edu.cn/do/off/ui/auth/login/form/';
 const LEARN_LOGIN_YYFWID: string = 'bb5df85216504820be7bba2b0ae1535b/0';
-const LEARN_AUTH_ROAM: string = LEARN_BASE + '/b/j_spring_security_thauth_roaming_entry';
 const LEARN_STUDENT_HOME: string = LEARN_BASE + '/f/wlxt/index/course/student/';
 // 与原项目一致的权威判定标记
 const LOGIN_SUCCESS_MARK: string = '登录成功。正在重定向到';
@@ -615,7 +615,7 @@ export class TsinghuaAuthService {
    *   2. POST ID_LOGIN_URL                      learn yyfwid 的 ID 登录
    *      - 含二次认证（中文标记，FR-015）→ 抛 SecondaryTwoFactorError(LEARN)（T018）
    *      - 含 LOGIN_SUCCESS_MARK → finishLearnActivation 完成后半段
-   *   3. finishLearnActivation：提取 callback 末段 ticket → learnAuthRoam → 学生首页 → _csrf
+   *   3. finishLearnActivation：提取 ID 登录下发的 callback（含 ticket）→ 跟随该 learn 回调 → 学生首页 → _csrf
    *
    * 注意：learn 激活返回的「登录成功页」内嵌 doubleauth JS，易被误判为 2FA 页，
    *       必须用中文「二次认证」标记（isTwoFactorRequiredPage）而非 URL 路径判定。
@@ -671,25 +671,27 @@ export class TsinghuaAuthService {
 
   /**
    * 从 learn 登录成功页完成激活（T017，可复用完成步骤）：
-   * 提取 callback 末段 ticket → learnAuthRoam（建立 learn 域会话）→ 学生首页 → _csrf。
+   * 提取 ID 登录成功页下发的 learn 回调地址，使用其中的 ticket 跟随回调（建立 learn 域会话）→ 学生首页 → _csrf。
+   * 注意：回调路径由上游决定（2026-12 实测为 /f/j_spring_security_thauth_roaming_entry；
+   * 旧实现硬编码 /b/... 会得到 403 错误页），不能丢弃 callbackUrl 再自行拼旧路径。
    * 正常路径（activateLearnSession）与二轮 2FA 续链（resumeLearnStage）共用；
    * 不重新执行完整登录（ticket 只能消费一次，plan R4）。
    */
   private async finishLearnActivation(loginHtml: string): Promise<void> {
-    // 提取 callback → ticket
-    const callbackUrl: string = extractFirstAnchorHref(loginHtml);
+    // 提取 ID 登录成功页下发的 learn 回调地址；只跟随 learn 域名下带 ticket 的回调（防开放重定向/凭据外带）
+    const callbackUrl: string = resolveLearnRoamCallback(loginHtml);
     if (callbackUrl.length === 0) {
-      throw new Error('learn: no callback href');
+      throw new Error('learn: invalid callback href');
     }
-    const cbParts: string[] = callbackUrl.split('=');
-    const ticket: string = cbParts[cbParts.length - 1];
+    const tm: RegExpExecArray | null = /[?&]ticket=([^&#]+)/.exec(callbackUrl);
+    const ticket: string = tm !== null && tm.length >= 2 ? tm[1] : '';
     if (ticket.length === 0) {
       throw new Error('learn: no ticket in callback');
     }
     Log.i('LearnAct',  'LEARN_TICKET len=%{public}d', ticket.length);
 
-    // learnAuthRoam：直接请求 learn.tsinghua.edu.cn 建立 learn 域会话
-    const roamResp: HttpResponse = await this.http.get(LEARN_AUTH_ROAM + '?ticket=' + ticket);
+    // 跟随 ID 登录下发的一次性回调（路径上游可能变动，如 /b/ → /f/）；不重复消费。
+    const roamResp: HttpResponse = await this.http.get(callbackUrl);
     Log.i('LearnAct',  'LEARN_ROAM code=%{public}d len=%{public}d', roamResp.statusCode, roamResp.body.length);
     if (roamResp.statusCode !== 200) {
       throw new Error('learn: roam HTTP ' + roamResp.statusCode);

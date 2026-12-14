@@ -160,3 +160,26 @@ export function parseTwoFactorVerifyResponse(rawBody: string): TwoFactorVerifyOu
   outcome.redirectUrl = redirectUrl;
   return outcome;
 }
+
+/**
+ * 从 ID 登录成功页解析 learn 一次性回调地址（由上游下发，路径可能变动）。
+ * 2026-12-15 实测：上游回调从 /b/j_spring_security_thauth_roaming_entry 改为
+ * /f/j_spring_security_thauth_roaming_entry；旧实现丢弃回调路径、硬编码 /b/ 拼 ticket
+ * 会得到 403 错误页，导致 learn 未激活（学习页 trace=no_csrf）。
+ * 仅接受 learn.tsinghua.edu.cn 域下带非空 ticket 的地址；不合规/缺失返回空串，不发请求。
+ */
+export function resolveLearnRoamCallback(loginHtml: string): string {
+  const pattern: RegExp = /<a[^>]+href\s*=\s*["']([^"']+)["']/i;
+  const match: RegExpExecArray | null = pattern.exec(loginHtml);
+  if (match === null || match.length < 2) {
+    return '';
+  }
+  const href: string = match[1].replace(/&amp;/g, '&');
+  if (!href.startsWith('https://learn.tsinghua.edu.cn/')) {
+    return '';
+  }
+  if (!/[?&]ticket=[^&#]+/.test(href)) {
+    return '';
+  }
+  return href;
+}

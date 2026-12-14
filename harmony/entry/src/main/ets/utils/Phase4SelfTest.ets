@@ -20,7 +20,7 @@ import { runCourseRegSelfTest, CourseRegSelfTestSummary } from './CourseRegSelfT
 import {
   TrustDeviceOutcome, TwoFactorVerifyStatus,
   isTwoFactorRequiredPage, resolveTwoFactorAction,
-  classifyTrustDeviceResponse, parseTwoFactorVerifyResponse
+  classifyTrustDeviceResponse, parseTwoFactorVerifyResponse, resolveLearnRoamCallback
 } from '../services/auth/AuthGuards';
 import {
   isValidMailAttachmentPart, sanitizeMailAttachmentName, mailAttachmentExtension,
@@ -268,6 +268,16 @@ function runAuthGuardTests(): void {
     return ok.status === TwoFactorVerifyStatus.SUCCESS && ok.redirectUrl.length > 0 &&
       fail.status === TwoFactorVerifyStatus.FAILED && fail.message.length > 0 &&
       missing.status === TwoFactorVerifyStatus.MISSING_REDIRECT;
+  });
+  TestRunner.test('AuthGuards learn roam callback uses upstream href', () => {
+    const f: string = resolveLearnRoamCallback(
+      '<html><a href="https://learn.tsinghua.edu.cn/f/j_spring_security_thauth_roaming_entry?ticket=abc-123">继续</a></html>');
+    const b: string = resolveLearnRoamCallback(
+      '<A HREF="https://learn.tsinghua.edu.cn/b/j_spring_security_thauth_roaming_entry?ticket=old">继续</A>');
+    return f === 'https://learn.tsinghua.edu.cn/f/j_spring_security_thauth_roaming_entry?ticket=abc-123'
+      && b === 'https://learn.tsinghua.edu.cn/b/j_spring_security_thauth_roaming_entry?ticket=old'
+      && resolveLearnRoamCallback('<a href="https://evil.example/f/foo?ticket=x">x</a>') === ''
+      && resolveLearnRoamCallback('<a href="https://learn.tsinghua.edu.cn/f/foo">x</a>') === '';
   });
 }
 

@@ -8,7 +8,8 @@
  *   - ID_LOGIN_URL             ID 登录 POST（i_user/i_pass/fingerPrint/...）
  *   - DOUBLE_AUTH_URL          2FA 端点（SEND_CODE/VERITY_CODE）
  *   - SAVE_FINGER_URL          信任设备（须在 2FA redirectUrl 之前调用）
- *   - LEARN_AUTH_ROAM          learn 域激活（ticket → 建立 learn 会话）
+ *   - LEARN_AUTH_ROAM          learn 旧回调路径（仅历史对照；2026-12 上游改为 /f/...，
+ *                               learn 激活必须跟随 ID 登录成功页下发的回调地址）
  *
  * yyfwid（应用服务 ID）：
  *   - INFO_PORTAL_YYFWID       信息门户（校园通用门户漫游）
@@ -30,6 +31,7 @@ export const DORM_HEALTH_YYFWID: string = '0a993de7e533cd43a594459abdcab27d/0';
 export const DORM_HEALTH_URL: string =
   'https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421fdb94c852f3f6555301c9aa596522b20e7a45e0b22fda391/weixin/weixin_user_authenticate.aspx';
 export const LEARN_BASE: string = 'https://learn.tsinghua.edu.cn';
+/** @deprecated 上下游已改为 /f/...，learn 激活必须使用 ID 登录成功页下发的 callback；此常量仅历史对照，勿用于激活 */
 export const LEARN_AUTH_ROAM: string = `${LEARN_BASE}/b/j_spring_security_thauth_roaming_entry`;
 export const LEARN_STUDENT_HOME: string = `${LEARN_BASE}/f/wlxt/index/course/student/`;
 export const LEARN_CURRENT_SEMESTER: string = `${LEARN_BASE}/b/kc/zhjw_v_code_xnxq/getCurrentAndNextSemester`;

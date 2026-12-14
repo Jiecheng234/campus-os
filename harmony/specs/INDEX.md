@@ -47,7 +47,7 @@
 | 23 | schedule-personal-events | `specs/schedule-personal-events/` | 35/35 | ✅ 完成（build + 模拟器 UI 验证）：PersonalEventStore 持久化 + ScheduleManager 门面 + 日程页增删改查/详情/删除确认 + 选中日合并列表 + 首页合并展示 + AI 工具委托；四个用户故事 UI 验证通过（US1 首轮失败后修复表单默认时间与选择器即时刷新，复验全通过）；跨进程重启条目保留 | 个人日程 Preferences 持久化（`@campusos/personal_events`）单一数据模型；UI/AI 均经 `ScheduleManager` 门面；演示/真实模式均生效 |
 | 24 | auth-2fa-trust-recovery | `specs/auth-2fa-trust-recovery/` | 60/60 | ✅ 完成（T001–T045 首轮实现+验证；T046–T054 评审返修；T055–T059 二次评审小修；T060 三次评审收尾小修：2FA 重挂载错误码恢复开关、AuthManager 状态机不变量、`reset2FAState`、删除硬编码 2FA 提示与死代码；T046–T060 后已重新 build + deploy，Smoke PASS；真实 2FA/名额场景仍需上机走查） | 2FA 信任登记门控（仅勾选信任才 `SAVE_FINGER`；经 2FA 路径落盘=勾选+登记成功，无 2FA 主登录=勾选即落盘）；登记失败/名额满不中断认证、只带警告不落盘；roam/learn 内二轮 2FA 最多续 1 轮（T048 续链语义：验证码本身失败可重试、被接受后的失败不诱导重试）；警告全流程累积不丢（T046）+ 稳定错误码映射 i18n（T047/T053/T060 重挂载按码恢复）+ 2FA 验证失败停留 2FA 视图（T051）+ 日志脱敏（T052）；TOTP 动作区分；2FA 判定收紧为中文「二次认证」标记（`AuthGuards`）；`runAuthGuardTests()` 启动自检 |
 | 25 | campus-small-parity | `specs/campus-small-parity/` | 22/22 | ✅ 完成（T001–T022；arkts_check 0 error + build 成功 + reviewer PASS；Mate 80 Pro Max 模拟器实测：天气详情真实/演示与页脚/刷新、成绩本科真实加载+研究生无权限失败态+切回本科恢复+演示双学段、宿舍健康真实官方 WebView 与演示切换拦截；详见 `docs/RN-FEATURE-SYNC.md`） | T07：天气详情页（当前/12 项逐小时/3 天逐日/2×2 出行指标，独立缓存 + 演示零请求）+ 首页副标题「详情」入口；`fetchGrades(graduate)` 本科/研究生分段切换（分学段 yyfwid/URL/列位，GPA 口径不变，演示双学段 mock）；宿舍健康打卡/报修 WebView 入口（id-roam + learn/id/webvpn 三域 Cookie、失败取消/继续进入、演示零请求） |
-| 26 | mail-attachments | `specs/mail-attachments/` | 21/21 | ✅ 完成（T001–T021；arkts_check 0 error + build 成功 + reviewer PASS；Mate 80 Pro Max 模拟器实测：真实 7 附件邮件 PDF 375259B 下载并经 PreviewKit 打开（375.26 KB）、PNG 下载、重启保持已下载、演示模式点击零请求；学习资料仅静态/类型回归） | T08：`MailService.downloadAttachment` raw RFC822 MIME part 解析与 base64/QP 原始字节解码（30 MiB 上限、稳定错误码）；`MailAttachmentGuard` 安全清洗/part 白名单/路径拼接；`MailAttachmentStore` 私有 `mail_attachments/` 原子落盘/去重/探测；`LocalFilePreview` 与学习资料共享打开/另存为；`MailDetailView` 附件行「下载/下载中/打开/重试」+ i18n + 演示拦截 |
+| 26 | mail-attachments | `specs/mail-attachments/` | 21/21 | ✅ 完成（T001–T021；arkts_check 0 error + build 成功 + reviewer PASS；Mate 80 Pro Max 模拟器实测：真实 7 附件邮件 PDF 375259B 下载并经 PreviewKit 打开（375.26 KB）、PNG 下载、重启保持已下载、演示模式点击零请求；学习资料 FileDetailPage 专项上机待补（learn 回调已于 2026-12-15 修复，课程页已恢复）） | T08：`MailService.downloadAttachment` raw RFC822 MIME part 解析与 base64/QP 原始字节解码（30 MiB 上限、稳定错误码）；`MailAttachmentGuard` 安全清洗/part 白名单/路径拼接；`MailAttachmentStore` 私有 `mail_attachments/` 原子落盘/去重/探测；`LocalFilePreview` 与学习资料共享打开/另存为；`MailDetailView` 附件行「下载/下载中/打开/重试」+ i18n + 演示拦截 |
 | — | **合计** | 26 个 feature | **603 / 603** | **100%** | 任务闭环；功能边界见下节 |
 
 > 旧口径（`376/385`、各 feature 的 `30/30` 等）与当前 `tasks.md` 不一致，已废弃。
@@ -66,7 +66,7 @@
 - **AI 治理 UI**：AI 权限页、AI 操作记录（审计）页已交付（ai-governance，2026-10-22）；智能监控页、AI 记忆管理入口未交付。
 - **AI 治理存储异常**：审计/权限仓库读取失败时不覆盖历史（审计只读不写、可重试）；权限仓库按 fail-open 处理（工具仍可用，页面提示不可用），需清除应用数据恢复；权限页在失败态仍显示 28/28，属已知 UX 边界。
 - **学习详情**：课程详情无聚合、通知正文不单独抓取、资料下载按钮无动作、手动 DDL 不持久化。
-- **其他**：缓存新鲜度页、本地通知接入未迁移；邮件附件下载已实现并通过模拟器实测（真实 PDF 预览打开成功、重启保留、演示零请求；附件发送本轮不做、inline 图片不内嵌、>30 MiB 拒绝；学习资料详情仅静态/类型回归，当前 learn 会话加载失败未上机重跑打开/另存/删除）；真实研究生成绩取数待有权限账号。
+- **其他**：缓存新鲜度页、本地通知接入未迁移；邮件附件下载已实现并通过模拟器实测（真实 PDF 预览打开成功、重启保留、演示零请求；附件发送本轮不做、inline 图片不内嵌、>30 MiB 拒绝；learn 会话回调问题已于 2026-12-15 修复，课程页与课程详情恢复加载；学习资料详情 FileDetailPage 的打开/另存/删除专项上机待补）；真实研究生成绩取数待有权限账号。
 
 ### 2. RN 服务层已有、但 UI/AI 未暴露（鸿蒙未跟进）
 
