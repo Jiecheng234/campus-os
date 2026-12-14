@@ -1,0 +1,400 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "CampusOS entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "CampusOS main ability"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "CampusOS"
+    },
+    {
+      "name": "permission_internet_reason",
+      "value": "CampusOS requires network access to load campus services and AI features."
+    },
+    {
+      "name": "permission_network_reason",
+      "value": "CampusOS needs to check network status to determine online/offline mode."
+    },
+    {
+      "name": "permission_notification_reason",
+      "value": "CampusOS sends local notifications for workflow checks and reminders."
+    },
+    {
+      "name": "app_name",
+      "value": "CampusOS"
+    },
+    {
+      "name": "tab_home",
+      "value": "Home"
+    },
+    {
+      "name": "tab_learning",
+      "value": "Learn"
+    },
+    {
+      "name": "tab_schedule",
+      "value": "Schedule"
+    },
+    {
+      "name": "tab_campus",
+      "value": "Campus"
+    },
+    {
+      "name": "tab_ai",
+      "value": "AI"
+    },
+    {
+      "name": "tab_settings",
+      "value": "Settings"
+    },
+    {
+      "name": "login_title",
+      "value": "Tsinghua Campus AI OS"
+    },
+    {
+      "name": "login_student_id",
+      "value": "Student ID"
+    },
+    {
+      "name": "login_password",
+      "value": "Password"
+    },
+    {
+      "name": "login_button",
+      "value": "Login"
+    },
+    {
+      "name": "login_demo_mode",
+      "value": "Demo Mode"
+    },
+    {
+      "name": "login_2fa_title",
+      "value": "Two-Factor Auth"
+    },
+    {
+      "name": "login_2fa_code",
+      "value": "Verification Code"
+    },
+    {
+      "name": "login_2fa_verify",
+      "value": "Verify"
+    },
+    {
+      "name": "login_error_credentials",
+      "value": "Invalid student ID or password"
+    },
+    {
+      "name": "home_greeting_morning",
+      "value": "Good Morning"
+    },
+    {
+      "name": "home_greeting_afternoon",
+      "value": "Good Afternoon"
+    },
+    {
+      "name": "home_greeting_evening",
+      "value": "Good Evening"
+    },
+    {
+      "name": "home_today_courses",
+      "value": "Today's Courses"
+    },
+    {
+      "name": "home_tasks",
+      "value": "Pending Tasks"
+    },
+    {
+      "name": "home_unread",
+      "value": "Unread"
+    },
+    {
+      "name": "home_no_courses",
+      "value": "No classes today"
+    },
+    {
+      "name": "home_no_ddl",
+      "value": "No pending deadlines"
+    },
+    {
+      "name": "home_quick_classroom",
+      "value": "Classrooms"
+    },
+    {
+      "name": "home_quick_library",
+      "value": "Library"
+    },
+    {
+      "name": "home_quick_ddl",
+      "value": "Add DDL"
+    },
+    {
+      "name": "home_coming_soon",
+      "value": "Coming Soon"
+    },
+    {
+      "name": "learning_title",
+      "value": "Learning"
+    },
+    {
+      "name": "learning_tab_courses",
+      "value": "Courses"
+    },
+    {
+      "name": "learning_tab_homework",
+      "value": "Homework"
+    },
+    {
+      "name": "learning_tab_notifications",
+      "value": "Notices"
+    },
+    {
+      "name": "learning_tab_files",
+      "value": "Files"
+    },
+    {
+      "name": "learning_add_ddl",
+      "value": "Add DDL"
+    },
+    {
+      "name": "learning_ddl_title",
+      "value": "Title"
+    },
+    {
+      "name": "learning_ddl_date",
+      "value": "Date"
+    },
+    {
+      "name": "learning_ddl_time",
+      "value": "Time"
+    },
+    {
+      "name": "learning_ddl_course",
+      "value": "Course"
+    },
+    {
+      "name": "learning_ddl_note",
+      "value": "Note"
+    },
+    {
+      "name": "learning_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "learning_save",
+      "value": "Save"
+    },
+    {
+      "name": "learning_empty_homework",
+      "value": "No homework"
+    },
+    {
+      "name": "learning_empty_files",
+      "value": "No files"
+    },
+    {
+      "name": "schedule_title",
+      "value": "Schedule"
+    },
+    {
+      "name": "schedule_week",
+      "value": "Week {week}"
+    },
+    {
+      "name": "schedule_no_courses",
+      "value": "No courses"
+    },
+    {
+      "name": "campus_title",
+      "value": "Campus Services"
+    },
+    {
+      "name": "campus_classroom",
+      "value": "Classrooms"
+    },
+    {
+      "name": "campus_grades",
+      "value": "Grades"
+    },
+    {
+      "name": "campus_petest",
+      "value": "PE Test"
+    },
+    {
+      "name": "campus_dormitory",
+      "value": "Dormitory"
+    },
+    {
+      "name": "campus_finance",
+      "value": "Finance"
+    },
+    {
+      "name": "campus_network",
+      "value": "Network"
+    },
+    {
+      "name": "campus_reservation",
+      "value": "Reservations"
+    },
+    {
+      "name": "campus_mail",
+      "value": "Mail"
+    },
+    {
+      "name": "campus_classroom_subtitle",
+      "value": "Find available rooms"
+    },
+    {
+      "name": "campus_grades_subtitle",
+      "value": "View grades & GPA"
+    },
+    {
+      "name": "campus_coming_soon",
+      "value": "Coming Soon"
+    },
+    {
+      "name": "classroom_back",
+      "value": "\u2190 Back"
+    },
+    {
+      "name": "classroom_title",
+      "value": "Classroom Finder"
+    },
+    {
+      "name": "classroom_available",
+      "value": "Available"
+    },
+    {
+      "name": "classroom_occupied",
+      "value": "Occupied"
+    },
+    {
+      "name": "classroom_exam",
+      "value": "Exam"
+    },
+    {
+      "name": "classroom_borrowed",
+      "value": "Borrowed"
+    },
+    {
+      "name": "grades_back",
+      "value": "\u2190 Back"
+    },
+    {
+      "name": "grades_title",
+      "value": "Grades"
+    },
+    {
+      "name": "grades_gpa",
+      "value": "GPA"
+    },
+    {
+      "name": "grades_semester",
+      "value": "2025\u20132026 Spring Semester"
+    },
+    {
+      "name": "grades_credits",
+      "value": "{credits} Credits"
+    },
+    {
+      "name": "settings_title",
+      "value": "Settings"
+    },
+    {
+      "name": "settings_language",
+      "value": "Language"
+    },
+    {
+      "name": "settings_ai_memory",
+      "value": "AI Memory"
+    },
+    {
+      "name": "settings_action_records",
+      "value": "Action Records"
+    },
+    {
+      "name": "settings_monitors",
+      "value": "Monitors"
+    },
+    {
+      "name": "settings_version",
+      "value": "CampusOS v2.1.1"
+    },
+    {
+      "name": "settings_demo_mode",
+      "value": "Demo Mode"
+    },
+    {
+      "name": "settings_trust_device",
+      "value": "Trust Device"
+    },
+    {
+      "name": "settings_ai_provider",
+      "value": "AI Model"
+    },
+    {
+      "name": "settings_api_key",
+      "value": "API Key"
+    },
+    {
+      "name": "ai_title",
+      "value": "AI Assistant"
+    },
+    {
+      "name": "ai_placeholder",
+      "value": "Ask me anything about campus..."
+    },
+    {
+      "name": "ai_new_conversation",
+      "value": "New Chat"
+    },
+    {
+      "name": "ai_send",
+      "value": "Send"
+    },
+    {
+      "name": "ai_thinking",
+      "value": "Thinking..."
+    },
+    {
+      "name": "common_confirm",
+      "value": "Confirm"
+    },
+    {
+      "name": "common_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "common_back",
+      "value": "\u2190 Back"
+    },
+    {
+      "name": "common_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "common_loading",
+      "value": "Loading..."
+    },
+    {
+      "name": "common_offline",
+      "value": "No network"
+    },
+    {
+      "name": "common_error",
+      "value": "Error"
+    },
+    {
+      "name": "common_delete",
+      "value": "Delete"
+    },
+    {
+      "name": "common_logout",
+      "value": "Logout"
+    }
+  ]
+}

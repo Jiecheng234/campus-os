@@ -82,6 +82,9 @@ return '04' + sm2.doEncrypt(password, publicKey);
 2FA 可在主登录、子系统 roam 或会话恢复中出现。当前实现支持微信、短信和 TOTP；可用方式由 `FIND_APPROACHES` 返回。提交逻辑位于 `fetchTwoFactorApproaches()`、`sendTwoFactorCode()` 和 `submitTwoFactorCode()`。
 
 - 短信和微信验证码时效较短；过期后应重新发送。
+- **仅勾选「信任此设备」时才发起 `saveFinger` 信任登记**；未勾选时不得发起请求、不得消耗服务端信任浏览器名额、不得落盘凭证（HarmonyOS 侧 2026-11-08 起强制，`trust_device_skipped_untrusted`）。
+- **信任登记失败不中断认证但提示且不落盘**：名额已满 / 登记失败时认证结果仍为成功，仅携带可读警告（`trust_device_quota_full` / `trust_device_failed`），且凭证不得落盘（`cred_persist_skipped_trust_failed`）；登记成功是凭证落盘的前置条件（勾选信任且登记成功）。
+- **漫游/学习系统内 2FA 最多续 1 轮**：roam / learn 激活再次要求 2FA 时复用登录页同一 2FA 视图续链；同一登录流程最多续 1 轮，再次出现时转为可读警告（`two_factor_reappeared`）而不是无限弹窗。
 - 用户选择信任设备时，`saveFinger` 失败不应中断认证。
 - roaming 再次触发 2FA 时，`LoginScreen` 通过 `setTwoFactorHandler()` 提供同一套交互；不要把它视为异常成功。
 - 认证方式和服务器字段可能变化，应该以 `tsinghuaAuth.ts` 的解析和错误提示为准，不能将示例 JSON 当作稳定契约。
