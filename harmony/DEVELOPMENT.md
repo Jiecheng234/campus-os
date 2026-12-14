@@ -448,7 +448,8 @@ AI 页从本地 mock 应答升级为**真实 OpenAI 兼容 LLM 流式对话**。
 - **根因**：ID 登录成功页下发的 learn 回调已改为 `https://learn.tsinghua.edu.cn/f/j_spring_security_thauth_roaming_entry?ticket=…`（旧为 `/b/...`）；旧实现只取 ticket、丢弃 callback 路径，再硬编码 `/b/j_spring_security_thauth_roaming_entry?ticket=…`，上游对旧路径返回 403。与 T07/T08 近期改动无关：真机部署的是本次修改前版本（versionCode 20101 / versionName 2.1.1），同样失败；RN 冻结源码仍硬编码 `/b/...`，也会受同一上游变更影响。
 - **修复**：`services/auth/AuthGuards.ets` 新增纯函数 `resolveLearnRoamCallback(loginHtml)`（识别首锚点 `/i`、解码 `&amp;`、仅接受 `https://learn.tsinghua.edu.cn/` 下且含非空 `ticket` 的回调；否则返回空串不发请求）；`TsinghuaAuthService.finishLearnActivation` 改为直接跟随该 callback（正常登录与二轮 2FA 续链共用，一次性消费，不再拼旧 `/b/` 路径）；`WebvpnConstants.LEARN_AUTH_ROAM` 标注为历史旧路径。日志仅保留 ticket 长度、HTTP 状态与响应长度，不输出 ticket/callback URL。
 - **回归验证（2026-12-15）**：`devecocli check arkts` 0 error（102 warnings，与修复前相同）；`devecocli build` 成功；冷启动自动登录实测 `LEARN_ROAM code=200 len=115688` → `LEARN_HOME len=115688` → `LEARN_CSRF ok len=36` → `FETCH_COURSES code=200 len=4458`；学习页恢复显示 **5 门课程 · 2 项作业 · 10 通知 · 71 文件**，课程详情（故宫学：通知 3 / 资料 5）可正常打开；`Phase4SelfTest` 新增 `AuthGuards learn roam callback uses upstream href` 断言，启动自测 **39/40**（唯一失败为既有 `Base64 empty string`）。
-- **未完成项**：真机 `183.173.246.185:42803` 已通过 hdc 连接，但屏幕锁定（`aa start` 返回解锁失败），未安装修复构建/未修改真机，真机复验待解锁后进行；`FileDetailPage` 下载/打开/另存为/删除的专项上机回归仍待补。
+- **真机复验（2026-12-15）**：屏幕解锁后通过 `devecocli run --device 183.173.246.185:42803 --skip-build` 部署修复版（`App installed successfully` / `start ability successfully` / `Smoke: PASS`）；真机冷启动自动登录日志 `LEARN_ROAM code=200 len=115688` → `LEARN_HOME len=115688` → `LEARN_CSRF ok len=36` → `FETCH_COURSES code=200 len=4458`；切到学习 Tab 后 `UI_FETCH_COURSES count=5 trace=ok:5`，界面显示 **5 门课程 · 2 项作业 · 10 通知 · 71 文件**，与模拟器一致。首次部署因真机锁屏启动失败，用户解锁后重试成功（覆盖安装，未清除数据）。
+- **未完成项**：`FileDetailPage` 的打开/另存为/删除专项上机回归仍待补；二轮 2FA 的 learn resume 分支仅代码走读未上机触发；`upstream` 推送被 GitHub 403 拒绝（本账号无 `yf-w23/campus-os` 写权限），需 upstream 维护者通过 PR 合并，本次不直接修改上游仓库。
 
 ### 其他待办
 

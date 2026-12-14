@@ -5,29 +5,32 @@
 
 ---
 
-## 当前状态（2026-10-19 文档更新）
+## 当前状态（2026-12-15 同步检查）
 
-> 上游同步仍以 2026-10-17 实测为准；2026-10-19 仅更新本地文档与 `HEAD`。
+> 2026-12-15 重新 `git fetch upstream --prune`：上游自 2026-07-11 起无新提交，本分支仍与 `upstream/main` 同步。
 
 | 项 | 值 |
 |---|---|
 | `upstream/main` | `a2dbb9f`（2026-07-11，*Merge pull request #1 from yf-w23/agent/publish-v2-1-1*） |
-| 本地 `HEAD` | `4be5db5`（2026-10-19，文档同步） |
-| 落后 / 领先 | **0 / N**（见下方命令实时查询；上游自 2026-07-11 起零新提交） |
+| 本地 `HEAD`（同步检查基准） | `f5bdfcd`（2026-12-15，learn 回调修复；其后含本次文档更新） |
+| 落后 / 领先 | **0 behind / 136 ahead**（`git rev-list --left-right --count upstream/main...HEAD`，以 `f5bdfcd` 计） |
 | merge-base | `a2dbb9f` = `upstream/main` 本身 → **完全同步** |
 | 上游分支 | `main`、`agent/publish-v2-1-1`（无 tag） |
 | 最后一次上游合并 | `f949b37`（2026-07-23，冲突在 `learningScheduleStorage.ts`） |
-| **与上游的非 harmony 差异** | **5 个文件**（见下） |
+| **与上游的非 harmony 差异** | **6 个文件**（见下；`src/`、`android/`、`__mocks__/` 与上游逐文件一致） |
 
 ### 非 harmony 差异清单（全部有意为之）
 
 | 文件 | 性质 | 是否冲突风险 |
 |---|---|---|
 | `.gitignore` | 上游已有，本地追加了 `.deveco/`、`dsh-acl-backup/`、`*.hap/*.hsp/*.app` 等 | ⚠️ 规则追加，需关注 |
-| `.gitattributes` | 本分支新增（换行治理） | 无（上游没有此文件） |
+| `README.md` | 上游已有，追加 HarmonyOS 原生版章节 | ⚠️ 文档级冲突；冲突时保留双方内容即可 |
 | `docs/UPSTREAM-SYNC.md` | 本分支新增（本文） | 无 |
 | `docs/RN-FEATURE-SYNC.md` | 本分支新增（RN 功能同步进度） | 无 |
-| `README.md` | 上游已有，追加 HarmonyOS 原生版章节 | ⚠️ 文档级冲突；冲突时保留双方内容即可 |
+| `docs/RN-FEATURE-SYNC-PLAN.md` | 本分支新增（实施计划与交接提示词） | 无 |
+| `docs/login-to-thu.md` | 上游已有，追加 3 行 Harmony 侧信任登记 / 2FA 约束 | 无冲突风险（文档追加） |
+
+> 注：`.gitattributes`、`harmony/` 等位于 `harmony/` 目录内，不属于非 harmony 差异。
 
 **结论：需要关注的上游冲突面为 2 个文件：`.gitignore`（规则追加）与
 `README.md`（HarmonyOS 章节，文档级）。**
@@ -102,6 +105,7 @@ git rev-list --left-right --count upstream/main...HEAD   # ④ 应回到 0  X
 | 2026-10-17 | 同步检查 | `upstream/main` = `a2dbb9f`，**0 behind**，上游自 07-11 无新提交 |
 | 2026-10-17 | **RN 侧兼容层回退** `23cd613` | 删 11 个文件（797 行）+ 回退 14 个修改文件；冲突面 27 → 1 |
 | 2026-10-19 | 功能同步进度初版 + README 更新 | 新增 `docs/RN-FEATURE-SYNC.md`；README 增加 HarmonyOS 原生版章节；非 harmony 差异 3→5 |
+| 2026-12-15 | 上游同步检查 | `git fetch upstream --prune`；`upstream/main` 仍为 `a2dbb9f`（自 2026-07-11 无新提交）；`HEAD..upstream/main` 为空，0 behind / 136 ahead（`f5bdfcd`）；`src/`、`android/`、`__mocks__/` 无差异。本地 `main` 当时落后 `origin/main` 2 个提交，合并前先与 `origin/main` 对齐；`origin` = 个人 fork，`upstream` 推送被 GitHub 403 拒绝（需经 upstream 维护者 PR 合并）；learn 修复版已部署真机 `183.173.246.185:42803` 并通过 Smoke 与学习页复验 |
 
 ---
 

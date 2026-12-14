@@ -11,7 +11,8 @@
 
 **Android 版当前版本：v2.1.1** · [下载 APK](https://github.com/yf-w23/campus-os/releases/latest)
 
-**HarmonyOS 版当前版本：`harmony-v0.1.0`**（纯 ArkTS 原生重写，见 `harmony/`）
+**HarmonyOS 版：** 纯 ArkTS 原生重写，见 `harmony/`；已发布 tag `harmony-v0.1.0`。
+当前主线源码已包含 T07/T08 与 2026-12-15 learn 回调修复，尚未发布新 tag。
 
 ---
 
@@ -56,12 +57,14 @@ HarmonyOS 原生版位于 `harmony/`。
 
 ### 当前状态
 
-- 18 个 SDD feature，任务 **328 / 328**（任务闭环，不代表功能完全等价）。
-- 已对齐：统一认证 / 2FA、六 Tab、学习列表、课表、校园 9 个子系统、
-  图书馆座位 / 研读间、体育只读、邮箱核心、AI 对话 / Agent、设置、中英 i18n。
-- 主要边界：电费 / 校园卡充值、体育下单 / 支付、选课 / 退课、邮件附件下载、
-  后台监控 / 通知、AI 治理 UI、个人日程 UI 等尚未迁移；其中支付、体育写操作、
-  选课 / 退课已纳入 `harmony-v0.2.0` 计划。
+- 26 个 SDD feature，任务 **603 / 603**（以 `harmony/specs/INDEX.md` 为准；任务闭环不代表功能完全等价）。
+- 已对齐：统一认证 / 2FA、六 Tab、学习列表与详情（含资料下载 / 预览）、课表、校园 9 个子系统、
+  图书馆座位 / 研读间、体育只读、邮箱核心与附件下载 / 打开、AI 对话 / Agent、AI 治理 UI、
+  个人日程 UI、设置、中英 i18n。
+- 主要边界：电费 / 校园卡充值、体育预约 / 支付 / 退订、选课 / 退课 AI 工具、
+  后台监控 / 本地通知、AI 记忆管理 / 缓存新鲜度尚未迁移；课程评估、附件发送不在本轮范围。
+- 最近验证：T07 校园小缺口、T08 邮件附件（真实 PDF 下载并打开）、2026-12-15 learn 回调兼容修复
+  已通过 `check arkts` / `check lint` / `build` 与模拟器验证；learn 修复版已在真机复验（课程列表恢复加载）。
 - 功能级进度与证据：`docs/RN-FEATURE-SYNC.md`
 - 实施计划与交接提示词：`docs/RN-FEATURE-SYNC-PLAN.md`
 - 任务级进度：`harmony/specs/INDEX.md`
